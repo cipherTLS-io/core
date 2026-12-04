@@ -20,25 +20,23 @@ not what another service links. No network target, config mutation, key creation
 
 ## 2. Package ownership and dependency direction
 
-| Component | Proposed home | Responsibility |
+| Component | Home (`DR-010`) | Responsibility |
 |---|---|---|
-| Reference pack and source adapter | `pkg/reference/`, `packs/reference/` | Known source retrieval, immutable snapshots, applicable-version resolution and freshness |
-| Bridge SDK | `pkg/bridge/` | Typed task inputs, executable selection, argv construction, bounded execution and result |
+| Schema & wire types | `crates/ciphertls-schema/`, `spec/companion-result-v1.md` | Language-neutral `companion-result/v1`, canonical JSON, FIPS 180-4 SHA-256 |
+| Reference pack and source adapter | `crates/ciphertls-core/` (`reference`), `packs/reference/` | Known source retrieval, immutable snapshots, applicable-version resolution and freshness |
+| Bridge engine | `crates/ciphertls-core/` (`bridge`), `crates/ciphertls-cli/` | Typed task inputs, executable selection, argv construction, bounded execution and result |
+| Primary Go SDK | `bindings/go/` (`github.com/ciphertls-io/core/bindings/go`) | Stdlib-only `CGO_ENABLED=0` CLI driver, strict schema validation, binding `TestM6_*` suite |
 | Workflow pack | `packs/workflows/` | Reviewed task definitions and their reference/test dependencies |
-| Optional NL router | `pkg/nl/`, `packs/nl/` | Language to task selection; separate runtime/artifact, no compulsory model dependency |
+| Optional NL router | `crates/ciphertls-core/` (`nl`), `packs/nl/` | Language to task selection; separate runtime/artifact, no compulsory model dependency |
 | Consumer CLI | `aitls` `cmd/aitls/` | Reference lookup, explicit task selection, plan display and output presentation |
 
-The directories are package boundaries for implementation, not importable APIs or published
-artifacts today. Core is one Go module initially. A later SDK release requires a documented API
-and real version pin. Both consumers depend on core independently; core imports neither consumer.
-Do not create another repository for each package. Keep source-provider and NL dependencies
-behind separate adapters so the base companion remains useful without either optional service.
+Under [DR-010](../decisions/DR-010-rust-core-and-go-sdk.md), core is a zero-dependency Rust Cargo workspace shipping the standalone `ciphertls-core` binary with canonical `--json` interfaces, paired with a stdlib-only `CGO_ENABLED=0` Go SDK under `bindings/go/`. Both consumers (`aitls`, `openssl-workshop`) depend on core independently; core imports neither consumer. Do not create another repository for each package. Keep source-provider and NL dependencies behind separate adapters so the base companion remains useful without either optional service.
 
 ### 2a. One-way doors vs. two-way doors
 
 | Choice | Door | Why | Freeze point |
 |---|---|---|---|
-| Org & Go module paths (`github.com/ciphertls-io/*`) | **One-way** (after first public tag) | Go module proxy caches tagged module paths permanently. | Locked (`DR-009`). |
+| Org & Go module paths (`github.com/ciphertls-io/*`) | **One-way** (after first public tag) | Go module proxy caches tagged module paths permanently (`bindings/go` under `DR-010`). | Locked (`DR-009`, `DR-010`). |
 | `companion-result/v1` JSON schema (`execution`, `observation`, `provenance`, `reference_status`) | **One-way** (per major version) | Downstream consumers (`aitls`, scripts, future MCP) parse it; mixing process errors with trust verdicts breaks callers. | Freeze struct + golden fixtures in `M6.0`. |
 | Immutable reference snapshot identity (source URL, commit SHA, raw SHA-256, section hash) | **One-way** | Citations and drift-triage keys depend on stable content-addressed identities. | Freeze canonical hash inputs in `M6.0`. |
 | Source-fetch adapter (direct HTTP/git today vs. external source service later) | **Two-way** | Hidden behind narrow `FetchSource` / `ReadSnapshot` interface in `pkg/reference`. | Keep interface minimal; no private dependency. |
@@ -127,15 +125,15 @@ before the gate flips `skeleton: false`. Pending rows are reported apart from fa
 
 | Case | Required result | Target test | Status |
 |---|---|---|---|
-| Valid PEM, listed build, matching snapshot | Correct notAfter value and exact command/context/reference | `TestM6_ExpiryValidPEM` | pending |
-| Expired certificate | Date reported as an observation; never described as trusted/valid merely because inspection succeeded | `TestM6_ExpiryExpiredPEM` | pending |
-| Missing/malformed/key input; process failure | Specific error, no fabricated date or validation finding, no key bytes leaked | `TestM6_ExpiryErrorAndKeyReject` | pending |
-| Spaces/metacharacters in path | Literal argument handling; no shell execution or extra operation | `TestM6_ExpiryShellMetacharPath` | pending |
-| Changed input/binary after plan | Stale plan rejected | `TestM6_ExpiryStalePlan` | pending |
-| Cached reference offline / failed refresh | Same immutable content; last-success and failure/age visible | `TestM6_ReferenceOfflineAndFailedRefresh` | pending |
-| Wrong release or unknown implementation | Explicit unsupported/mismatch; no fallback to latest | `TestM6_ReferenceUnsupportedBuild` | pending |
-| Related / unrelated source change | Only declared dependents selected; runtime and explanation review reported separately | `TestM6_DriftSelectiveDependents` | pending |
-| No NL package | Reference lookup and explicit expiry task still work | `TestM6_NoNLDependency` | pending |
+| Valid PEM, listed build, matching snapshot | Correct notAfter value and exact command/context/reference | `TestM6_ExpiryValidPEM` | passing (`2026-12-04`) |
+| Expired certificate | Date reported as an observation; never described as trusted/valid merely because inspection succeeded | `TestM6_ExpiryExpiredPEM` | passing (`2026-12-04`) |
+| Missing/malformed/key input; process failure | Specific error, no fabricated date or validation finding, no key bytes leaked | `TestM6_ExpiryErrorAndKeyReject` | passing (`2026-12-04`) |
+| Spaces/metacharacters in path | Literal argument handling; no shell execution or extra operation | `TestM6_ExpiryShellMetacharPath` | passing (`2026-12-04`) |
+| Changed input/binary after plan | Stale plan rejected | `TestM6_ExpiryStalePlan` | passing (`2026-12-04`) |
+| Cached reference offline / failed refresh | Same immutable content; last-success and failure/age visible | `TestM6_ReferenceOfflineAndFailedRefresh` | passing (`2026-12-04`) |
+| Wrong release or unknown implementation | Explicit unsupported/mismatch; no fallback to latest | `TestM6_ReferenceUnsupportedBuild` | passing (`2026-12-04`) |
+| Related / unrelated source change | Only declared dependents selected; runtime and explanation review reported separately | `TestM6_DriftSelectiveDependents` | passing (`2026-12-04`) |
+| No NL package | Reference lookup and explicit expiry task still work | `TestM6_NoNLDependency` | passing (`2026-12-04`) |
 | Ambiguous/unsupported NL | Clarification/unsupported, no command execution | `TestM7_NLAbstentionAndSafety` | pending |
 
 M6 gates prove the deterministic journey and reference behavior; M7 gates prove the optional NL

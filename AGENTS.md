@@ -1,6 +1,6 @@
 # Agent instructions — ciphertls-io/core
 
-Selected priority (2026-11-12): [DR-008](docs/decisions/DR-008-companion-first.md) and [companion contract](docs/design/companion.md). Begin with core M6.0; M6 needs no model. M7 is an optional comparison, not a prerequisite.
+Selected priority (2026-11-12): [DR-008](docs/decisions/DR-008-companion-first.md) and [companion contract](docs/design/companion.md). Architecture (2026-12-04): [DR-010](docs/decisions/DR-010-rust-core-and-go-sdk.md) — **Rust core & standalone CLI** (`crates/ciphertls-{schema,core,cli}`, canonical `--json`, zero third-party deps) -> **Go primary SDK** (`bindings/go/`, stdlib-only, `CGO_ENABLED=0`) -> optional C/WASM ABI -> optional Python. Wire contract: [spec/companion-result-v1.md](spec/companion-result-v1.md). Begin with core M6; M6 needs no model. M7 is an optional comparison, not a prerequisite.
 
 
 Read `CLAUDE.md`, `README.md`, `docs/setup-review.md`, `docs/DESIGN.md`,
