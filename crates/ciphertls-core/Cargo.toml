@@ -1,0 +1,10 @@
+[package]
+name = "ciphertls-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic OpenSSL reference pack, drift detector, and bounded expiry bridge"
+
+[dependencies]
+ciphertls-schema = { path = "../ciphertls-schema" }

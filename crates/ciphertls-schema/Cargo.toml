@@ -1,0 +1,9 @@
+[package]
+name = "ciphertls-schema"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Language-neutral wire schemas, canonical JSON, and SHA-256 for CipherTLS Core"
+
+[dependencies]

@@ -1,0 +1,601 @@
+//! Standalone `ciphertls-core` CLI (`DR-010`, `spec/companion-result-v1.md`).
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use ciphertls_core::bridge::{plan_expiry, probe_binary, run_expiry, TASK_CERTIFICATE_EXPIRY};
+use ciphertls_core::reference::{
+    detect_page_drift, normalize_page_name, FetchedSource, ReferenceStore, SourceFetcher,
+};
+use ciphertls_schema::{
+    CompanionResult, ExecutionInfo, Limits, Provenance, ReferenceStatus, VersionInfo,
+    SCHEMA_COMPANION_RESULT,
+};
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
+        print_usage();
+        return ExitCode::SUCCESS;
+    }
+
+    match args[0].as_str() {
+        "version" => cmd_version(&args[1..]),
+        "host" => cmd_host(&args[1..]),
+        "doc" => cmd_doc(&args[1..]),
+        "task" => cmd_task(&args[1..]),
+        "drift" => cmd_drift(&args[1..]),
+        "reference" => cmd_reference(&args[1..]),
+        other => {
+            eprintln!("ciphertls-core: unknown command '{other}'");
+            print_usage();
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn print_usage() {
+    eprintln!(
+        "ciphertls-core — CipherTLS ground-truth OpenSSL engine\n\
+         \n\
+         Usage:\n\
+           ciphertls-core version [--json]\n\
+           ciphertls-core host probe --binary <path> [--packs <dir>] [--json]\n\
+           ciphertls-core doc (--binary <path> | --impl <name> --version <ver>) [--packs <dir>] <page> <section> [--json]\n\
+           ciphertls-core task plan certificate.expiry --binary <path> --cert <path> [--packs <dir>] [--json]\n\
+           ciphertls-core task run certificate.expiry --binary <path> --cert <path> [--plan-sha256 <sha>] [--packs <dir>] [--json]\n\
+           ciphertls-core drift check --pack <id> --page <page> --candidate <file> [--commit <sha>] [--runtime-changed] [--packs <dir>] [--json]\n\
+           ciphertls-core reference refresh --pack <id> --page <page> [--candidate <file> | --simulate-error <msg>] [--persist-error] [--packs <dir>] [--json]"
+    );
+}
+
+fn resolve_packs_dir(explicit: Option<String>) -> PathBuf {
+    if let Some(p) = explicit {
+        return PathBuf::from(p);
+    }
+    if let Ok(env_dir) = env::var("CIPHERTLS_PACKS_DIR") {
+        if !env_dir.trim().is_empty() {
+            return PathBuf::from(env_dir);
+        }
+    }
+    let cwd_packs = PathBuf::from("packs/reference");
+    if cwd_packs.is_dir() {
+        return cwd_packs;
+    }
+    if let Ok(exe) = env::current_exe() {
+        let mut cur = exe.parent().map(Path::to_path_buf);
+        for _ in 0..5 {
+            if let Some(dir) = cur {
+                let candidate = dir.join("packs/reference");
+                if candidate.is_dir() {
+                    return candidate;
+                }
+                cur = dir.parent().map(Path::to_path_buf);
+            } else {
+                break;
+            }
+        }
+    }
+    cwd_packs
+}
+
+fn cmd_version(args: &[String]) -> ExitCode {
+    let json_mode = args.iter().any(|a| a == "--json");
+    let info = VersionInfo::current();
+    if json_mode {
+        println!("{}", info.to_json_value().to_canonical_string());
+    } else {
+        println!("ciphertls-core {}", info.cli_version);
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_host(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) != Some("probe") {
+        eprintln!("ciphertls-core host: expected 'probe'");
+        return ExitCode::from(2);
+    }
+    let mut binary: Option<String> = None;
+    let mut packs: Option<String> = None;
+    let mut json_mode = false;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--binary" => {
+                i += 1;
+                binary = args.get(i).cloned();
+            }
+            "--packs" => {
+                i += 1;
+                packs = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("ciphertls-core host probe: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+    let Some(bin_path) = binary else {
+        eprintln!("ciphertls-core host probe: --binary <path> is required");
+        return ExitCode::from(2);
+    };
+
+    let store = ReferenceStore::new(resolve_packs_dir(packs));
+    let probe = probe_binary(Path::new(&bin_path), &store, &Limits::m6_frozen());
+    if json_mode {
+        println!("{}", probe.to_json_value().to_canonical_string());
+    } else {
+        println!(
+            "{}: {} {} (supported={})",
+            probe.binary_path, probe.implementation, probe.version, probe.supported
+        );
+        if !probe.error.is_empty() {
+            eprintln!("error: {}", probe.error);
+        }
+    }
+    if probe.supported {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+fn cmd_doc(args: &[String]) -> ExitCode {
+    let mut binary: Option<String> = None;
+    let mut impl_name: Option<String> = None;
+    let mut version: Option<String> = None;
+    let mut packs: Option<String> = None;
+    let mut json_mode = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--binary" => {
+                i += 1;
+                binary = args.get(i).cloned();
+            }
+            "--impl" => {
+                i += 1;
+                impl_name = args.get(i).cloned();
+            }
+            "--version" => {
+                i += 1;
+                version = args.get(i).cloned();
+            }
+            "--packs" => {
+                i += 1;
+                packs = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                if other.starts_with("--") {
+                    eprintln!("ciphertls-core doc: unknown flag '{other}'");
+                    return ExitCode::from(2);
+                }
+                positional.push(other.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    if positional.len() != 2 {
+        eprintln!("ciphertls-core doc: expected <page> <section> (e.g. x509 -enddate)");
+        return ExitCode::from(2);
+    }
+
+    let store = ReferenceStore::new(resolve_packs_dir(packs));
+    let (imp, ver) = if let Some(bin_path) = binary {
+        let probe = probe_binary(Path::new(&bin_path), &store, &Limits::m6_frozen());
+        (probe.implementation, probe.version)
+    } else if let (Some(im), Some(ve)) = (impl_name, version) {
+        (im, ve)
+    } else {
+        eprintln!(
+            "ciphertls-core doc: specify either --binary <path> or --impl <name> --version <ver>"
+        );
+        return ExitCode::from(2);
+    };
+
+    let lookup = store.resolve_reference(&imp, &ver, &positional[0], &positional[1]);
+    if json_mode {
+        println!("{}", lookup.to_json_value().to_canonical_string());
+    } else if lookup.supported {
+        println!(
+            "source:   {}@{} ({})\nsection:  {} (sha256: {})\nchecked:  {} (offline={})\n\n{}",
+            lookup.reference_status.source_release,
+            &lookup.reference_status.source_commit
+                [..8.min(lookup.reference_status.source_commit.len())],
+            lookup.page,
+            lookup.reference_status.section_locator,
+            lookup.reference_status.section_sha256,
+            lookup.reference_status.last_checked_utc,
+            lookup.reference_status.offline,
+            lookup.section_text
+        );
+    } else {
+        eprintln!("error: {}", lookup.error);
+    }
+
+    if lookup.supported {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+fn cmd_task(args: &[String]) -> ExitCode {
+    let Some(sub) = args.first().map(String::as_str) else {
+        eprintln!("ciphertls-core task: expected 'plan' or 'run'");
+        return ExitCode::from(2);
+    };
+    if sub != "plan" && sub != "run" {
+        eprintln!("ciphertls-core task: expected 'plan' or 'run', got '{sub}'");
+        return ExitCode::from(2);
+    }
+    let Some(task_id) = args.get(1).map(String::as_str) else {
+        eprintln!("ciphertls-core task {sub}: expected task id (e.g. certificate.expiry)");
+        return ExitCode::from(2);
+    };
+
+    let mut binary: Option<String> = None;
+    let mut cert: Option<String> = None;
+    let mut plan_sha256: Option<String> = None;
+    let mut packs: Option<String> = None;
+    let mut json_mode = false;
+    let mut i = 2;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--binary" => {
+                i += 1;
+                binary = args.get(i).cloned();
+            }
+            "--cert" => {
+                i += 1;
+                cert = args.get(i).cloned();
+            }
+            "--plan-sha256" => {
+                i += 1;
+                plan_sha256 = args.get(i).cloned();
+            }
+            "--packs" => {
+                i += 1;
+                packs = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("ciphertls-core task {sub}: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    if task_id != TASK_CERTIFICATE_EXPIRY {
+        let res = CompanionResult {
+            schema: SCHEMA_COMPANION_RESULT.to_string(),
+            execution: ExecutionInfo {
+                status: "not_run".to_string(),
+                exit_code: -1,
+                error_kind: "unsupported_task".to_string(),
+                diagnostic: format!(
+                    "unsupported task '{task_id}'; only '{TASK_CERTIFICATE_EXPIRY}' is reviewed at M6"
+                ),
+            },
+            observation: None,
+            assertion: "none".to_string(),
+            provenance: Provenance {
+                task_id: task_id.to_string(),
+                ..Provenance::default()
+            },
+            reference_status: ReferenceStatus::default(),
+        };
+        if json_mode {
+            println!("{}", res.to_json_value().to_canonical_string());
+        } else {
+            eprintln!("error: {}", res.execution.diagnostic);
+        }
+        return ExitCode::from(1);
+    }
+
+    let (Some(bin_path), Some(cert_path)) = (binary, cert) else {
+        eprintln!("ciphertls-core task {sub}: --binary <path> and --cert <path> are required");
+        return ExitCode::from(2);
+    };
+
+    let store = ReferenceStore::new(resolve_packs_dir(packs));
+    let limits = Limits::m6_frozen();
+
+    if sub == "plan" {
+        let (plan, err_kind) =
+            plan_expiry(Path::new(&bin_path), Path::new(&cert_path), &store, &limits);
+        if json_mode {
+            println!("{}", plan.to_json_value().to_canonical_string());
+        } else if err_kind.is_none() {
+            println!("plan_sha256: {}", plan.plan_sha256);
+            println!("argv:        {:?}", plan.provenance.argv);
+        } else {
+            eprintln!("error: {}", plan.error);
+        }
+        return if err_kind.is_none() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        };
+    }
+
+    let res = run_expiry(
+        Path::new(&bin_path),
+        Path::new(&cert_path),
+        &store,
+        &limits,
+        plan_sha256.as_deref(),
+    );
+    if json_mode {
+        println!("{}", res.to_json_value().to_canonical_string());
+    } else if res.execution.status == "completed" {
+        let obs = res.observation.as_ref().expect("completed observation");
+        println!("status:   completed (exit 0)");
+        println!(
+            "observed: notAfter={} ({})",
+            obs.raw_not_after, obs.not_after_utc
+        );
+        println!("verdict:  none (expiry observation only; not trust, hostname, or revocation validation)");
+    } else {
+        eprintln!(
+            "status: {} ({}) — {}",
+            res.execution.status, res.execution.error_kind, res.execution.diagnostic
+        );
+    }
+    if res.execution.status == "completed" {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+fn cmd_drift(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) != Some("check") {
+        eprintln!("ciphertls-core drift: expected 'check'");
+        return ExitCode::from(2);
+    }
+    let mut pack_id: Option<String> = None;
+    let mut page: Option<String> = None;
+    let mut candidate: Option<String> = None;
+    let mut commit = "candidate".to_string();
+    let mut runtime_changed = false;
+    let mut packs: Option<String> = None;
+    let mut json_mode = false;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--pack" => {
+                i += 1;
+                pack_id = args.get(i).cloned();
+            }
+            "--page" => {
+                i += 1;
+                page = args.get(i).cloned();
+            }
+            "--candidate" => {
+                i += 1;
+                candidate = args.get(i).cloned();
+            }
+            "--commit" => {
+                i += 1;
+                if let Some(c) = args.get(i) {
+                    commit = c.clone();
+                }
+            }
+            "--runtime-changed" => runtime_changed = true,
+            "--packs" => {
+                i += 1;
+                packs = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("ciphertls-core drift check: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let (Some(pack_id), Some(page), Some(candidate)) = (pack_id, page, candidate) else {
+        eprintln!("ciphertls-core drift check: --pack, --page, and --candidate are required");
+        return ExitCode::from(2);
+    };
+
+    let store = ReferenceStore::new(resolve_packs_dir(packs));
+    let packs_loaded = match store.load_packs() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("ciphertls-core drift check: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let Some((_, pack)) = packs_loaded.into_iter().find(|(_, p)| p.pack_id == pack_id) else {
+        eprintln!("ciphertls-core drift check: pack '{pack_id}' not found");
+        return ExitCode::from(2);
+    };
+    let page_norm = normalize_page_name(&page);
+    let Some(page_entry) = pack.pages.iter().find(|p| p.page == page_norm) else {
+        eprintln!("ciphertls-core drift check: page '{page_norm}' not in pack '{pack_id}'");
+        return ExitCode::from(2);
+    };
+    let bytes = match fs::read(&candidate) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("ciphertls-core drift check: read {candidate}: {e}");
+            return ExitCode::from(2);
+        }
+    };
+
+    let report = detect_page_drift(&pack.pack_id, &commit, page_entry, &bytes, runtime_changed);
+    if json_mode {
+        println!("{}", report.to_json_value().to_canonical_string());
+    } else {
+        println!(
+            "pack={} affected_workflows={:?} runtime_recheck={} explanation_review={}",
+            report.pack_id,
+            report.affected_workflows,
+            report.runtime_recheck_required,
+            report.explanation_review_required
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+struct LocalOrErrorFetcher {
+    candidate: Option<PathBuf>,
+    error: Option<String>,
+}
+
+impl SourceFetcher for LocalOrErrorFetcher {
+    fn fetch(&self, _url: &str, max_bytes: u64) -> Result<FetchedSource, String> {
+        if let Some(err) = &self.error {
+            return Err(err.clone());
+        }
+        let path = self
+            .candidate
+            .as_ref()
+            .ok_or_else(|| "offline: no network fetch configured".to_string())?;
+        let meta = fs::metadata(path).map_err(|e| format!("stat candidate: {e}"))?;
+        if meta.len() > max_bytes {
+            return Err(format!(
+                "candidate exceeds max_reference_fetch_bytes ({} > {})",
+                meta.len(),
+                max_bytes
+            ));
+        }
+        let bytes = fs::read(path).map_err(|e| format!("read candidate: {e}"))?;
+        Ok(FetchedSource {
+            bytes,
+            checked_utc: "2026-12-04T00:00:00Z".to_string(),
+            source_commit: "candidate-local".to_string(),
+        })
+    }
+}
+
+fn cmd_reference(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) != Some("refresh") {
+        eprintln!("ciphertls-core reference: expected 'refresh'");
+        return ExitCode::from(2);
+    }
+    let mut pack_id: Option<String> = None;
+    let mut page: Option<String> = None;
+    let mut candidate: Option<PathBuf> = None;
+    let mut simulate_error: Option<String> = None;
+    let mut persist_error = false;
+    let mut packs: Option<String> = None;
+    let mut json_mode = false;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--pack" => {
+                i += 1;
+                pack_id = args.get(i).cloned();
+            }
+            "--page" => {
+                i += 1;
+                page = args.get(i).cloned();
+            }
+            "--candidate" => {
+                i += 1;
+                candidate = args.get(i).map(PathBuf::from);
+            }
+            "--simulate-error" => {
+                i += 1;
+                simulate_error = args.get(i).cloned();
+            }
+            "--persist-error" => persist_error = true,
+            "--packs" => {
+                i += 1;
+                packs = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("ciphertls-core reference refresh: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let (Some(pack_id), Some(page)) = (pack_id, page) else {
+        eprintln!("ciphertls-core reference refresh: --pack and --page are required");
+        return ExitCode::from(2);
+    };
+
+    let store = ReferenceStore::new(resolve_packs_dir(packs));
+    let fetcher = LocalOrErrorFetcher {
+        candidate,
+        error: simulate_error,
+    };
+    let limits = Limits::m6_frozen();
+    match store.check_refresh(
+        &pack_id,
+        &page,
+        &fetcher,
+        limits.max_reference_fetch_bytes,
+        false,
+    ) {
+        Err(e) => {
+            eprintln!("ciphertls-core reference refresh: {e}");
+            ExitCode::from(2)
+        }
+        Ok(outcome) => {
+            if !outcome.succeeded && persist_error {
+                if let Err(e) = store.record_refresh_error(&pack_id, &outcome.error) {
+                    eprintln!("ciphertls-core reference refresh: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+            if json_mode {
+                let mut m = std::collections::BTreeMap::new();
+                m.insert(
+                    "schema".to_string(),
+                    ciphertls_schema::json::JsonValue::String("reference-refresh/v1".to_string()),
+                );
+                m.insert(
+                    "succeeded".to_string(),
+                    ciphertls_schema::json::JsonValue::Bool(outcome.succeeded),
+                );
+                m.insert(
+                    "error".to_string(),
+                    ciphertls_schema::json::JsonValue::String(outcome.error.clone()),
+                );
+                m.insert("pack".to_string(), outcome.pack.to_json_value());
+                m.insert(
+                    "drift".to_string(),
+                    match outcome.drift {
+                        Some(d) => d.to_json_value(),
+                        None => ciphertls_schema::json::JsonValue::Null,
+                    },
+                );
+                println!(
+                    "{}",
+                    ciphertls_schema::json::JsonValue::Object(m).to_canonical_string()
+                );
+            } else if outcome.succeeded {
+                println!("refresh checked (pinned snapshot unchanged)");
+            } else {
+                eprintln!(
+                    "refresh failed (pinned snapshot preserved): {}",
+                    outcome.error
+                );
+            }
+            if outcome.succeeded {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            }
+        }
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "ciphertls-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Standalone ciphertls-core CLI exposing canonical JSON contracts"
+
+[[bin]]
+name = "ciphertls-core"
+path = "src/main.rs"
+
+[dependencies]
+ciphertls-core = { path = "../ciphertls-core" }
+ciphertls-schema = { path = "../ciphertls-schema" }
