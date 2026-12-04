@@ -26,7 +26,7 @@
     "tier": "e2e",
     "requires": [],
     "manual": false,
-    "skeleton": true
+    "skeleton": false
   },
   "M7": {
     "gate": "hack/acceptance/m7.sh",

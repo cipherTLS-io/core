@@ -1,9 +1,25 @@
 #!/bin/sh
-# Local commit gate — the single proof of record (k3sm / method.programs v1.1).
-# No GitHub Actions workflows run in this repository; this script enforces Go
-# checks, local DCO sign-off, privacy scrub, and acceptance manifest honesty.
+# Local commit gate — the single proof of record (k3sm / method.programs v1.1 / DR-010).
+# No GitHub Actions workflows run in this repository; this script enforces Rust workspace
+# checks, stdlib zero-CGo Go SDK checks, local DCO sign-off, privacy scrub, and acceptance
+# manifest honesty.
 set -eu
 cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
+
+CARGO="${CARGO:-cargo}"
+if ! command -v "$CARGO" >/dev/null 2>&1 && [ -x "$HOME/.cargo/bin/cargo" ]; then
+  CARGO="$HOME/.cargo/bin/cargo"
+  PATH="$HOME/.cargo/bin:$PATH"
+  export PATH
+fi
+
+GO="${GO:-go}"
+if ! command -v "$GO" >/dev/null 2>&1 && [ -x "/usr/local/go/bin/go" ]; then
+  GO="/usr/local/go/bin/go"
+  PATH="/usr/local/go/bin:$PATH"
+  export PATH
+fi
 
 ci_done=0
 ci_tmp="$(mktemp -d)"
@@ -17,41 +33,48 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> gofmt"
-unformatted="$(gofmt -l .)"
+echo "==> cargo fmt --all -- --check"
+"$CARGO" fmt --all -- --check
+
+echo "==> cargo test --workspace"
+"$CARGO" test --workspace
+
+echo "==> cargo build -p ciphertls-cli"
+"$CARGO" build --quiet -p ciphertls-cli
+
+echo "==> bindings/go gofmt"
+GOFMT="$(dirname -- "$(command -v "$GO")")/gofmt"
+if [ ! -x "$GOFMT" ]; then
+  GOFMT="gofmt"
+fi
+unformatted="$("$GOFMT" -l bindings/go)"
 if [ -n "$unformatted" ]; then
   printf 'Formatting required:\n%s\n' "$unformatted" >&2
   exit 1
 fi
 
-echo "==> go list (fail-closed)"
-if ! go_pkgs="$(GOWORK=off go list ./... 2>"$ci_tmp/golist.err")"; then
-  echo "FAIL: go list ./... failed — refusing to skip vet/test/build:" >&2
-  cat "$ci_tmp/golist.err" >&2
-  exit 1
-fi
-
-if [ -n "$go_pkgs" ]; then
-  echo "==> go vet"
-  GOWORK=off go vet ./...
-  echo "==> go test -race"
-  GOWORK=off go test -race -count=1 ./...
-  echo "==> go build"
-  GOWORK=off go build ./...
-fi
-
-echo "==> go mod tidy (no-diff)"
-before_mod="$(cat go.mod)"
-before_sum=""
-[ -f go.sum ] && before_sum="$(cat go.sum)"
-GOWORK=off go mod tidy
-after_mod="$(cat go.mod)"
-after_sum=""
-[ -f go.sum ] && after_sum="$(cat go.sum)"
-if [ "$before_mod" != "$after_mod" ] || [ "$before_sum" != "$after_sum" ]; then
-  echo "FAIL: go.mod or go.sum changed after 'go mod tidy'" >&2
-  exit 1
-fi
+echo "==> bindings/go list / vet / CGO_ENABLED=0 test / mod tidy"
+(
+  cd "$ROOT/bindings/go"
+  if ! GOWORK=off "$GO" list ./... >"$ci_tmp/golist.out" 2>"$ci_tmp/golist.err"; then
+    echo "FAIL: go list ./... failed in bindings/go:" >&2
+    cat "$ci_tmp/golist.err" >&2
+    exit 1
+  fi
+  GOWORK=off CGO_ENABLED=0 "$GO" vet ./...
+  GOWORK=off CGO_ENABLED=0 CIPHERTLS_CORE_BIN="$ROOT/target/debug/ciphertls-core" "$GO" test -count=1 ./...
+  before_mod="$(cat go.mod)"
+  before_sum=""
+  [ -f go.sum ] && before_sum="$(cat go.sum)"
+  GOWORK=off "$GO" mod tidy
+  after_mod="$(cat go.mod)"
+  after_sum=""
+  [ -f go.sum ] && after_sum="$(cat go.sum)"
+  if [ "$before_mod" != "$after_mod" ] || [ "$before_sum" != "$after_sum" ]; then
+    echo "FAIL: bindings/go/go.mod or go.sum changed after 'go mod tidy'" >&2
+    exit 1
+  fi
+)
 
 echo "==> DCO sign-off (local commit history)"
 python3 -B -c '
@@ -85,4 +108,4 @@ echo "==> acceptance manifest"
 python3 -B hack/acceptance.py
 
 ci_done=1
-echo "ci: commit checks passed; see pending acceptance above"
+echo "ci: commit checks passed; see milestone results above"

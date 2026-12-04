@@ -1,13 +1,14 @@
 ---
 repo: core
 schema: phases/v1
-current_phase: M6
-updated: 2026-11-24
+current_phase: M7
+updated: 2026-12-04
 updated_by: veronaimars
 phases:
   - id: M6
     title: "Documentation companion and read-only expiry bridge (design \u00a75.6; R12\u2013R18)"
-    status: todo
+    status: done
+    completed: 2026-12-04
     depends_on: []
     subphases:
       - id: M6.0
@@ -21,46 +22,57 @@ phases:
             desc: "docs/findings-m6.md records the tested executable/build, upstream source mapping, certificate/output parsing, config/provider environment and concrete resource limits; unknown mappings remain unsupported"
       - id: M6.1
         title: "Reference pack and refresh"
-        status: todo
+        status: done
+        completed: 2026-12-04
         deliverables:
           - id: M6.1-d1
-            done: false
-            desc: "Implement pkg/reference and one immutable reference pack with source commit/hash/section, applicability, last successful refresh and affected-workflow IDs"
+            done: true
+            proof: "crates/ciphertls-core/src/reference.rs + packs/reference/openssl-4.1.0/{manifest.json,openssl-x509.pod.in} (commit 2f4e3a5f, SHA-256 794aeccc...); verified by cargo test --workspace and TestM6_ReferenceOfflineAndFailedRefresh, TestM6_ReferenceUnsupportedBuild, TestM6_DriftSelectiveDependents"
+            desc: "Implement reference store (DR-010 Rust core) and one immutable reference pack with source commit/hash/section, applicability, last successful refresh and affected-workflow IDs"
         acceptance:
           - id: M6.1-a1
-            met: false
+            met: true
+            proof: "python3 -B hack/acceptance.py --phase M6 (PASS 2026-12-04)"
             check: "Offline lookup retains the selected snapshot; failed refresh, wrong implementation/release, moved source and changed/removed/unparsable sections are visible; latest docs never silently replace execution context"
             method: e2e
       - id: M6.2
         title: "Typed read-only bridge"
-        status: todo
+        status: done
+        completed: 2026-12-04
         deliverables:
           - id: M6.2-d1
-            done: false
-            desc: "Implement certificate.expiry through pkg/bridge using validated argv and explicit execution; record companion-result/v1 with expiry observation and provenance"
+            done: true
+            proof: "crates/ciphertls-core/src/bridge.rs + crates/ciphertls-cli/src/main.rs; verified by TestM6_ExpiryValidPEM, TestM6_ExpiryExpiredPEM, TestM6_ExpiryErrorAndKeyReject, TestM6_ExpiryShellMetacharPath, TestM6_ExpiryStalePlan"
+            desc: "Implement certificate.expiry through the bounded shell-free bridge using validated argv and explicit execution; record companion-result/v1 with expiry observation and provenance"
         acceptance:
           - id: M6.2-a1
-            met: false
+            met: true
+            proof: "python3 -B hack/acceptance.py --phase M6 (PASS 2026-12-04)"
             check: "Good and expired certificates return expiry observations, never trust verdicts; malformed, missing, oversized and unsupported inputs are execution errors; paths with shell metacharacters cannot execute shell code; changed input or executable invalidates the plan"
             method: e2e
       - id: M6.3
         title: "Consumer contract without a model"
-        status: todo
+        status: done
+        completed: 2026-12-04
         deliverables:
           - id: M6.3-d1
-            done: false
-            desc: "Expose and document the provisional reference/bridge interfaces and pack versions for terminal M6; reference retrieval and expiry require no NL runtime or external source service"
+            done: true
+            proof: "spec/companion-result-v1.md + bindings/go (github.com/ciphertls-io/core/bindings/go, stdlib-only CGO_ENABLED=0); verified by TestM6_NoNLDependency (rejects companion-result/v99 fail-closed)"
+            desc: "Expose and document the provisional reference/bridge interfaces (Rust CLI --json + Go SDK) and pack versions for aitls M6; reference retrieval and expiry require no NL runtime or external source service"
         acceptance:
           - id: M6.3-a1
-            met: false
+            met: true
+            proof: "python3 -B hack/acceptance.py --phase M6 (PASS 2026-12-04)"
             check: "A consumer using a recorded core revision accepts the result schema and rejects unsupported versions; no private artifact bytes appear in reference requests or default output/logs"
             method: e2e
       - id: M6.4
         title: "gate"
-        status: todo
+        status: done
+        completed: 2026-12-04
         deliverables:
           - id: M6.4-d1
-            done: false
+            done: true
+            proof: "hack/acceptance/m6.sh + hack/acceptance/phases.json (skeleton: false); sh hack/ci.sh and python3 -B hack/acceptance.py --phase M6 PASS on macOS arm64 against OpenSSL 4.1.0 + LibreSSL 3.3.6"
             desc: "Replace hack/acceptance/m6.sh with real proof and flip skeleton to false in the same change; record exact supported builds and clean-checkout evidence"
   - id: M7
     title: "Optional NL task selection experiment (design \u00a75.6; R15, R18)"
@@ -216,7 +228,7 @@ skeleton for the real acceptance script. Deliverable ids are `M<N>.<k>-d<j>`, ac
 > Phase IDs are permanent identifiers (never renumbered once cited in issues and decision records).
 > Under [DR-008](decisions/DR-008-companion-first.md), delivery order is **`M6` (`v0.1` companion
 > foundation) → optional `M7` (NL router eval) → `M0`–`M2` (later container engine & corpus)**.
-> `M6.0` is ✅ done (`docs/findings-m6.md`, 2026-11-24); `M6.1`–`M6.4` remain ⬜ todo.
+> `M6` (`M6.0`–`M6.4`) is ✅ done (`hack/acceptance/m6.sh`, 2026-12-04); optional `M7` and later `M0`–`M2` remain ⬜ todo.
 
 ## Mirror
 
