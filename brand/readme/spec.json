@@ -1,0 +1,142 @@
+{
+  "palette": "spectral-navy",
+  "palette_overrides": {
+    "bg": "#0c0a21",
+    "card": "#141133",
+    "subcard": "#1c1848",
+    "chip": "#221d54",
+    "border": "#2e2968",
+    "border_light": "#4a458c",
+    "fg": "#f4f2fa",
+    "muted": "#b8b5d4",
+    "dim": "#8a86ad",
+    "cyan": "#ebae45",
+    "blue": "#a6a9ec",
+    "violet": "#7b79cf",
+    "teal": "#5fd49a",
+    "amber": "#fbe08c",
+    "coral": "#e87966"
+  },
+  "attribution": false,
+  "divider": true,
+  "hero": {
+    "wordmark": "CipherTLS Core",
+    "eyebrow": "GROUND-TRUTH ENGINE  \u00b7  GO",
+    "mark": {
+      "svg_file": "../nautilus.svg",
+      "preserve_colors": true,
+      "tile_from": "#241f5e",
+      "tile_to": "#120f36",
+      "tile_border": "#4a458c"
+    },
+    "headline": [
+      "Exact binary truth.",
+      "Typed OpenSSL bridge."
+    ],
+    "headline_second_accent": "cyan",
+    "subtitle": [
+      "Version-pinned upstream manuals, host probes, and drift checks.",
+      "Shared deterministic foundation under aitls and workshop."
+    ],
+    "chips": [
+      {
+        "label": "Go Engine",
+        "accent": "cyan"
+      },
+      {
+        "label": "companion-result/v1",
+        "accent": "blue"
+      },
+      {
+        "label": "M6.0 Validated",
+        "accent": "teal"
+      }
+    ],
+    "schematic": {
+      "title": "DETERMINISTIC GUARDRAIL",
+      "left": {
+        "title": "BINARY",
+        "sub": "host stack"
+      },
+      "center": {
+        "title": "PINNED POD",
+        "sub1": "sha256 doc",
+        "sub2": "no shell"
+      },
+      "right": {
+        "title": "JSON",
+        "sub": "typed"
+      },
+      "status": "companion-result/v1 \u00b7 offline-ok",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    {
+      "label": "Quickstart",
+      "url": "docs/user/README.md",
+      "accent": "cyan"
+    },
+    {
+      "label": "Companion Design",
+      "url": "docs/design/companion.md",
+      "accent": "blue"
+    },
+    {
+      "label": "M6.0 Findings",
+      "url": "docs/findings-m6.md",
+      "accent": "teal"
+    },
+    {
+      "label": "Phases",
+      "url": "docs/PHASES.md",
+      "accent": "amber"
+    }
+  ],
+  "cards": [
+    {
+      "eyebrow": "DESIGN  \u00b7  M6 FIRST",
+      "title": "Companion Architecture",
+      "accent": "cyan",
+      "url": "docs/design/companion.md",
+      "lines": [
+        "Deterministic grounding before optional NL routing:",
+        "immutable manuals, exact binary probe, typed bridge."
+      ],
+      "footer": "DR-008  \u00b7  COMPANION-FIRST"
+    },
+    {
+      "eyebrow": "EVIDENCE  \u00b7  MEASUREMENTS",
+      "title": "M6.0 Spike Findings",
+      "accent": "teal",
+      "url": "docs/findings-m6.md",
+      "lines": [
+        "Measured against OpenSSL 4.1.0 and LibreSSL 3.3.6,",
+        "freezing limits and companion-result/v1 output."
+      ],
+      "footer": "OFFLINE-OK  \u00b7  REAL BINARIES"
+    },
+    {
+      "eyebrow": "CONTRACT  \u00b7  BOUNDARIES",
+      "title": "Program Map & PRD",
+      "accent": "blue",
+      "url": "docs/PRD.md",
+      "lines": [
+        "Clear separation between core, aitls, and workshop;",
+        "no UI in core, no duplicated command builders."
+      ],
+      "footer": "DOCS/PROGRAM.MD  \u00b7  DOCS/PRD.MD"
+    },
+    {
+      "eyebrow": "DELIVERY  \u00b7  HONEST SCOPE",
+      "title": "Phases & Limitations",
+      "accent": "amber",
+      "url": "docs/PHASES.md",
+      "lines": [
+        "Scaffold + M6.0 validated; acceptance ledger tracks",
+        "every slice and what is deliberately not built yet."
+      ],
+      "footer": "SH HACK/CI.SH  \u00b7  LOCAL GATE"
+    }
+  ]
+}

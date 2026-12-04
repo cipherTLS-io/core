@@ -1,3 +1,26 @@
+<!-- markframe:start -->
+<p align="center">
+  <img src="./brand/readme/hero.svg" width="100%" alt="Header"/>
+</p>
+
+<p align="center">
+  <a href="docs/user/README.md"><img src="./brand/readme/nav-quickstart.svg" alt="Quickstart"/></a>&nbsp;
+  <a href="docs/design/companion.md"><img src="./brand/readme/nav-companion-design.svg" alt="Companion Design"/></a>&nbsp;
+  <a href="docs/findings-m6.md"><img src="./brand/readme/nav-m6-0-findings.svg" alt="M6.0 Findings"/></a>&nbsp;
+  <a href="docs/PHASES.md"><img src="./brand/readme/nav-phases.svg" alt="Phases"/></a>
+</p>
+
+<p align="center">
+  <a href="docs/design/companion.md"><img src="./brand/readme/card-companion-architecture.svg" width="48.8%" alt="Companion Architecture"/></a>&nbsp;
+  <a href="docs/findings-m6.md"><img src="./brand/readme/card-m6-0-spike-findings.svg" width="48.8%" alt="M6.0 Spike Findings"/></a>
+  <br/>
+  <a href="docs/PRD.md"><img src="./brand/readme/card-program-map-prd.svg" width="48.8%" alt="Program Map &amp; PRD"/></a>&nbsp;
+  <a href="docs/PHASES.md"><img src="./brand/readme/card-phases-limitations.svg" width="48.8%" alt="Phases &amp; Limitations"/></a>
+</p>
+
+---
+<!-- markframe:end -->
+
 # ciphertls-io/core
 
 **Availability: scaffold + M6.0 spike; no working product release is claimed.** The examples below
