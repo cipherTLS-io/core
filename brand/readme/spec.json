@@ -23,11 +23,13 @@
     "wordmark": "CipherTLS Core",
     "eyebrow": "GROUND-TRUTH ENGINE  \u00b7  GO",
     "mark": {
-      "svg_file": "../nautilus.svg",
+      "svg_file": "../nautilus-animated.svg",
       "preserve_colors": true,
       "tile_from": "#241f5e",
       "tile_to": "#120f36",
-      "tile_border": "#4a458c"
+      "tile_border": "#4a458c",
+      "tile_sheen": "#fbe08c",
+      "tile_sheen_dur": "8.0s"
     },
     "headline": [
       "Exact binary truth.",
@@ -68,7 +70,8 @@
         "sub": "typed"
       },
       "status": "companion-result/v1 \u00b7 offline-ok",
-      "status_accent": "teal"
+      "status_accent": "teal",
+      "status_pulse": true
     }
   },
   "nav": [
