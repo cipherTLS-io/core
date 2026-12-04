@@ -1,0 +1,196 @@
+// Package ciphertls provides a stdlib-only, CGO_ENABLED=0 Go SDK for the
+// standalone Rust ciphertls-core CLI (`spec/companion-result-v1.md`).
+package ciphertls
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+const (
+	SchemaVersion          = "ciphertls-version/v1"
+	SchemaHostProbe        = "host-probe/v1"
+	SchemaReferencePack    = "reference-pack/v1"
+	SchemaReferenceLookup  = "reference-lookup/v1"
+	SchemaReferenceRefresh = "reference-refresh/v1"
+	SchemaCompanionPlan    = "companion-plan/v1"
+	SchemaCompanionResult  = "companion-result/v1"
+	SchemaDriftReport      = "drift-report/v1"
+)
+
+// Limits records the frozen M6 execution and fetch bounds.
+type Limits struct {
+	MaxInputBytes          int64 `json:"max_input_bytes"`
+	MaxStdoutBytes         int64 `json:"max_stdout_bytes"`
+	MaxStderrBytes         int64 `json:"max_stderr_bytes"`
+	ExecTimeoutMS          int64 `json:"exec_timeout_ms"`
+	MaxReferenceFetchBytes int64 `json:"max_reference_fetch_bytes"`
+}
+
+// VersionInfo is returned by `ciphertls-core version --json`.
+type VersionInfo struct {
+	Schema           string   `json:"schema"`
+	CLIVersion       string   `json:"cli_version"`
+	SupportedSchemas []string `json:"supported_schemas"`
+}
+
+// HostProbe is returned by `ciphertls-core host probe --json`.
+type HostProbe struct {
+	Schema         string   `json:"schema"`
+	BinaryPath     string   `json:"binary_path"`
+	BinarySHA256   string   `json:"binary_sha256"`
+	Implementation string   `json:"implementation"`
+	Version        string   `json:"version"`
+	RawFirstLine   string   `json:"raw_first_line"`
+	Supported      bool     `json:"supported"`
+	EnvOverrides   []string `json:"env_overrides"`
+	Error          string   `json:"error"`
+}
+
+// ReferenceStatus carries immutable source provenance for a lookup or task run.
+type ReferenceStatus struct {
+	Supported      bool   `json:"supported"`
+	SourceURL      string `json:"source_url"`
+	SourceCommit   string `json:"source_commit"`
+	SourceSHA256   string `json:"source_sha256"`
+	SourceRelease  string `json:"source_release"`
+	SectionLocator string `json:"section_locator"`
+	SectionSHA256  string `json:"section_sha256"`
+	Offline        bool   `json:"offline"`
+	LastCheckedUTC string `json:"last_checked_utc"`
+	RefreshError   string `json:"refresh_error"`
+}
+
+// ReferenceLookup is returned by `ciphertls-core doc ... --json`.
+type ReferenceLookup struct {
+	Schema            string          `json:"schema"`
+	Supported         bool            `json:"supported"`
+	Implementation    string          `json:"implementation"`
+	Version           string          `json:"version"`
+	Page              string          `json:"page"`
+	Section           string          `json:"section"`
+	SectionText       string          `json:"section_text"`
+	ReferenceStatus   ReferenceStatus `json:"reference_status"`
+	AffectedWorkflows []string        `json:"affected_workflows"`
+	Error             string          `json:"error"`
+}
+
+// ExecutionInfo separates process/precheck status from cryptographic observations.
+type ExecutionInfo struct {
+	Status     string `json:"status"`
+	ExitCode   int    `json:"exit_code"`
+	ErrorKind  string `json:"error_kind"`
+	Diagnostic string `json:"diagnostic"`
+}
+
+// ExpiryObservation carries a parsed certificate notAfter observation (never a trust verdict).
+type ExpiryObservation struct {
+	Kind        string `json:"kind"`
+	RawNotAfter string `json:"raw_not_after"`
+	NotAfterUTC string `json:"not_after_utc"`
+}
+
+// Provenance binds task, exact binary, argv, input hash, and plan hash.
+type Provenance struct {
+	TaskID         string   `json:"task_id"`
+	BinaryPath     string   `json:"binary_path"`
+	BinarySHA256   string   `json:"binary_sha256"`
+	Implementation string   `json:"implementation"`
+	Version        string   `json:"version"`
+	Argv           []string `json:"argv"`
+	InputPath      string   `json:"input_path"`
+	InputSHA256    string   `json:"input_sha256"`
+	PlanSHA256     string   `json:"plan_sha256"`
+	EnvOverrides   []string `json:"env_overrides"`
+}
+
+// CompanionPlan is returned by `ciphertls-core task plan ... --json`.
+type CompanionPlan struct {
+	Schema          string          `json:"schema"`
+	TaskID          string          `json:"task_id"`
+	PlanSHA256      string          `json:"plan_sha256"`
+	Provenance      Provenance      `json:"provenance"`
+	ReferenceStatus ReferenceStatus `json:"reference_status"`
+	Limits          Limits          `json:"limits"`
+	Error           string          `json:"error"`
+}
+
+// CompanionResult is the frozen `companion-result/v1` contract.
+type CompanionResult struct {
+	Schema          string             `json:"schema"`
+	Execution       ExecutionInfo      `json:"execution"`
+	Observation     *ExpiryObservation `json:"observation"`
+	Assertion       string             `json:"assertion"`
+	Provenance      Provenance         `json:"provenance"`
+	ReferenceStatus ReferenceStatus    `json:"reference_status"`
+}
+
+// SectionChange describes a single changed manual section and its declared consumers.
+type SectionChange struct {
+	Locator           string   `json:"locator"`
+	OldSHA256         string   `json:"old_sha256"`
+	NewSHA256         string   `json:"new_sha256"`
+	AffectedWorkflows []string `json:"affected_workflows"`
+}
+
+// DriftReport is returned by `ciphertls-core drift check ... --json`.
+type DriftReport struct {
+	Schema                    string          `json:"schema"`
+	PackID                    string          `json:"pack_id"`
+	SourceCommit              string          `json:"source_commit"`
+	ChangedSections           []SectionChange `json:"changed_sections"`
+	RemovedSections           []string        `json:"removed_sections"`
+	UnparsableSections        []string        `json:"unparsable_sections"`
+	AffectedWorkflows         []string        `json:"affected_workflows"`
+	RuntimeRecheckRequired    bool            `json:"runtime_recheck_required"`
+	ExplanationReviewRequired bool            `json:"explanation_review_required"`
+}
+
+// PackSummary captures top-level reference pack metadata returned by refresh checks.
+type PackSummary struct {
+	Schema         string `json:"schema"`
+	PackID         string `json:"pack_id"`
+	Implementation string `json:"implementation"`
+	Version        string `json:"version"`
+	SourceRelease  string `json:"source_release"`
+	SourceCommit   string `json:"source_commit"`
+	LastCheckedUTC string `json:"last_checked_utc"`
+	RefreshError   string `json:"refresh_error"`
+}
+
+// RefreshResult is returned by `ciphertls-core reference refresh ... --json`.
+type RefreshResult struct {
+	Schema    string       `json:"schema"`
+	Succeeded bool         `json:"succeeded"`
+	Error     string       `json:"error"`
+	Pack      PackSummary  `json:"pack"`
+	Drift     *DriftReport `json:"drift"`
+}
+
+type schemaEnvelope struct {
+	Schema string `json:"schema"`
+}
+
+// ValidateSchema checks that raw JSON carries the exact expected schema version.
+func ValidateSchema(raw []byte, expected string) error {
+	var env schemaEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return fmt.Errorf("ciphertls: decode schema envelope: %w", err)
+	}
+	if env.Schema != expected {
+		return fmt.Errorf("ciphertls: unsupported schema %q (expected %q)", env.Schema, expected)
+	}
+	return nil
+}
+
+// DecodeCompanionResult decodes raw JSON into a CompanionResult, rejecting unsupported schemas fail-closed.
+func DecodeCompanionResult(raw []byte) (*CompanionResult, error) {
+	if err := ValidateSchema(raw, SchemaCompanionResult); err != nil {
+		return nil, err
+	}
+	var out CompanionResult
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("ciphertls: decode companion-result/v1: %w", err)
+	}
+	return &out, nil
+}
