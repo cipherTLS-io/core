@@ -524,3 +524,50 @@ func TestM7_NLAbstentionAndSafety(t *testing.T) {
 		t.Fatalf("expected candidate recall (%d) > baseline (%d)", eval.Candidate.PositiveMatched, eval.Baseline.PositiveMatched)
 	}
 }
+
+// M0.4 multi-stack host probe via Go SDK.
+func TestM0_HostStackProbe(t *testing.T) {
+	client := newTestClient(t)
+	stack, err := client.ProbeStack(context.Background())
+	if err != nil {
+		t.Fatalf("ProbeStack: %v", err)
+	}
+	if stack.Schema != ciphertls.SchemaHostStack || stack.OS.Name == "" {
+		t.Fatalf("unexpected stack header: %+v", stack)
+	}
+	if len(stack.Binaries) == 0 {
+		t.Fatalf("expected at least one openssl/libressl binary discovered")
+	}
+}
+
+// M0.2 real OpenSSL 3.5.9 vs 4.1.1 man1 option diff via Go SDK.
+func TestM0_CorpusDiff35vs41(t *testing.T) {
+	client := newTestClient(t)
+	corpusDir := filepath.Join("..", "..", "corpus")
+
+	reqDiff, err := client.CorpusDiff(context.Background(), "3.5", "4.1", "openssl-req", corpusDir)
+	if err != nil {
+		t.Fatalf("CorpusDiff openssl-req: %v", err)
+	}
+	if reqDiff.FromTag != "openssl-3.5.9" || reqDiff.ToTag != "openssl-4.1.1" {
+		t.Fatalf("unexpected tags: %s -> %s", reqDiff.FromTag, reqDiff.ToTag)
+	}
+	foundRemovedEngine := false
+	for _, r := range reqDiff.Removed {
+		if r.Name == "-keygen_engine" {
+			foundRemovedEngine = true
+			break
+		}
+	}
+	if !foundRemovedEngine {
+		t.Fatalf("expected -keygen_engine removed in 4.1.1, got %+v", reqDiff.Removed)
+	}
+
+	verifyDiff, err := client.CorpusDiff(context.Background(), "3.5", "4.1", "openssl-verify", corpusDir)
+	if err != nil {
+		t.Fatalf("CorpusDiff openssl-verify: %v", err)
+	}
+	if verifyDiff.Page != "openssl-verify" {
+		t.Fatalf("unexpected page: %q", verifyDiff.Page)
+	}
+}

@@ -322,3 +322,26 @@ func (c *Client) EvalNL(ctx context.Context, datasetPath string) (*NLEvalReport,
 	}
 	return &out, nil
 }
+
+// ProbeStack probes all host TLS stacks (openssl binaries on PATH, python3, node, curl) and reports factual mismatches.
+func (c *Client) ProbeStack(ctx context.Context) (*HostStack, error) {
+	var out HostStack
+	if _, err := c.runJSON(ctx, []string{"host", "probe", "--all", "--json"}, SchemaHostStack, false, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CorpusDiff diffs manual options for a page between two corpus releases (e.g., "3.5" -> "4.1", "openssl-req").
+func (c *Client) CorpusDiff(ctx context.Context, fromVer, toVer, page, corpusDir string) (*CorpusDiff, error) {
+	args := []string{"corpus", "diff", fromVer, toVer, page}
+	if corpusDir != "" {
+		args = append(args, "--corpus", corpusDir)
+	}
+	args = append(args, "--json")
+	var out CorpusDiff
+	if _, err := c.runJSON(ctx, args, SchemaCorpusDiff, false, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

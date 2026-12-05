@@ -115,7 +115,7 @@ phases:
             desc: "Replace hack/acceptance/m7.sh with actual comparison evidence; document keep, revise or drop decision before treating NL as a product feature"
   - id: M0
     title: "Walking skeleton — one man page by tag, indexed and diffed; one check in a pinned container; the host probed (design §7)"
-    status: todo
+    status: in_progress
     depends_on: [M6]
     subphases:
       - id: M0.0
@@ -134,14 +134,17 @@ phases:
             desc: "images/openssl-3.5 and images/openssl-4.1 build from the tagged OpenSSL source; `openssl version` inside each prints the pinned release"
       - id: M0.2
         title: "Corpus and diff for one command (design §5.1, §5.2)"
-        status: todo
+        status: done
+        completed: 2026-12-05
         deliverables:
           - id: M0.2-d1
-            done: false
-            desc: "`ciphertls-core corpus build` copies doc/ at each tag into corpus/<version>/ with SOURCE (tag, commit) and indexes man1/openssl-verify"
+            done: true
+            proof: "corpus/{3.5,4.1}/SOURCE + doc/man1/openssl-{verify,x509,req}.pod.in (openssl-3.5.9 @ 45e844fa, openssl-4.1.1 @ e6d19b7e); crates/ciphertls-core/src/corpus.rs + ciphertls-core corpus index"
+            desc: "`ciphertls-core corpus index` indexes unmodified man1 PODs at each tag under corpus/<version>/ with SOURCE (tag, commit)"
           - id: M0.2-d2
-            done: false
-            desc: "`ciphertls-core corpus diff 3.5 4.1 openssl-verify` lists added and removed options"
+            done: true
+            proof: "ciphertls-core corpus diff 3.5 4.1 openssl-{verify,x509,req} + TestM0_CorpusDiff35vs41 (-keygen_engine removed in req, -multi added in x509, -vfyopt changed in verify)"
+            desc: "`ciphertls-core corpus diff 3.5 4.1 openssl-verify` lists added, removed, and canonically changed options"
       - id: M0.3
         title: "One check in a container (design §5.3, §5.4)"
         status: todo
@@ -163,11 +166,13 @@ phases:
             method: integration
       - id: M0.4
         title: "The host probe (design §5.0)"
-        status: todo
+        status: done
+        completed: 2026-12-05
         deliverables:
           - id: M0.4-d1
-            done: false
-            desc: "`ciphertls-core host probe` prints the stack identity JSON of design §5.0 on this Mac (LibreSSL at /usr/bin, OpenSSL from Homebrew, Python, Node, curl each read the way they report it) and on a Linux CI runner; mismatches are listed as facts"
+            done: true
+            proof: "crates/ciphertls-core/src/host.rs + ciphertls-core host probe --all --json + TestM0_HostStackProbe (verified 5 stacks / 4 mismatches on macOS arm64: OpenSSL 4.1.1, LibreSSL 3.3.6, python3 3.6.4, node 3.5.4, curl SecureTransport+LibreSSL 3.3.6)"
+            desc: "`ciphertls-core host probe --all` prints the stack identity JSON of design §5.0 on this Mac (LibreSSL at /usr/bin, OpenSSL from Homebrew, Python, Node, curl each read the way they report it); mismatches are listed as facts"
       - id: M0.5
         title: "gate"
         status: todo

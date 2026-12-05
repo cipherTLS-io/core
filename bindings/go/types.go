@@ -18,6 +18,8 @@ const (
 	SchemaDriftReport      = "drift-report/v1"
 	SchemaNLRoute          = "nl-route/v1"
 	SchemaNLEval           = "nl-eval/v1"
+	SchemaHostStack        = "host-stack/v1"
+	SchemaCorpusDiff       = "corpus-diff/v1"
 )
 
 // Limits records the frozen M6 execution and fetch bounds.
@@ -208,6 +210,84 @@ type NLEvalReport struct {
 	TotalCases    int             `json:"total_cases"`
 	Baseline      NLRouterMetrics `json:"baseline"`
 	Candidate     NLRouterMetrics `json:"candidate"`
+}
+
+// HostOS identifies the host operating system and architecture.
+type HostOS struct {
+	Name string `json:"name"`
+	Arch string `json:"arch"`
+}
+
+// HostBinaryEntry describes one discovered openssl/libressl binary on the host.
+type HostBinaryEntry struct {
+	Path         string   `json:"path"`
+	SHA256       string   `json:"sha256"`
+	Impl         string   `json:"impl"`
+	Version      string   `json:"version"`
+	OnPath       int      `json:"on_path"`
+	OpenSSLDir   string   `json:"openssldir"`
+	ModulesDir   string   `json:"modulesdir"`
+	Providers    []string `json:"providers"`
+	RawFirstLine string   `json:"raw_first_line"`
+}
+
+// HostConsumerEntry describes how an installed runtime reports its TLS library.
+type HostConsumerEntry struct {
+	Name    string `json:"name"`
+	Path    string `json:"path"`
+	Impl    string `json:"impl"`
+	Version string `json:"version"`
+	How     string `json:"how"`
+	Raw     string `json:"raw"`
+}
+
+// StackMismatch is a factual difference between discovered host TLS stacks.
+type StackMismatch struct {
+	Kind   string `json:"kind"`
+	Detail string `json:"detail"`
+}
+
+// HostStack is returned by `ciphertls-core host probe --all --json` (`M0.4`).
+type HostStack struct {
+	Schema       string              `json:"schema"`
+	OS           HostOS              `json:"os"`
+	Binaries     []HostBinaryEntry   `json:"binaries"`
+	Consumers    []HostConsumerEntry `json:"consumers"`
+	EnvOverrides []string            `json:"env_overrides"`
+	Mismatches   []StackMismatch     `json:"mismatches"`
+}
+
+// DiffOptionRef names an added or removed OpenSSL manual option with line bounds.
+type DiffOptionRef struct {
+	Name    string `json:"name"`
+	Section string `json:"section"`
+	Lines   []int  `json:"lines"`
+}
+
+// DiffOptionChange records a canonical operative change to an existing manual option.
+type DiffOptionChange struct {
+	Name       string `json:"name"`
+	Section    string `json:"section"`
+	FromLines  []int  `json:"from_lines"`
+	ToLines    []int  `json:"to_lines"`
+	FromSHA256 string `json:"from_sha256"`
+	ToSHA256   string `json:"to_sha256"`
+}
+
+// CorpusDiff is returned by `ciphertls-core corpus diff <from> <to> <page> --json` (`M0.2`).
+type CorpusDiff struct {
+	Schema         string             `json:"schema"`
+	Page           string             `json:"page"`
+	From           string             `json:"from"`
+	FromTag        string             `json:"from_tag"`
+	FromCommit     string             `json:"from_commit"`
+	To             string             `json:"to"`
+	ToTag          string             `json:"to_tag"`
+	ToCommit       string             `json:"to_commit"`
+	Added          []DiffOptionRef    `json:"added"`
+	Removed        []DiffOptionRef    `json:"removed"`
+	Changed        []DiffOptionChange `json:"changed"`
+	UnchangedCount int                `json:"unchanged_count"`
 }
 
 type schemaEnvelope struct {
