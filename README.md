@@ -23,9 +23,10 @@
 
 # ciphertls-io/core
 
-**Availability: scaffold + M6.0 spike; no working product release is claimed.** The examples below
-illustrate planned behavior. Start with the [current quickstart](docs/user/README.md),
-[limitations](docs/user/limitations.md), [setup gaps](docs/setup-review.md), and
+**Availability: `M6` implemented and verified (`2026-12-05`, OpenSSL `4.1.0` & `4.1.1`); `M7` and
+`M0`–`M2` remain pending.** No public binary release is published yet. Start with the
+[quickstart](docs/user/README.md), [limitations](docs/user/limitations.md),
+[M6.0 findings](docs/findings-m6.md), [wire spec](spec/companion-result-v1.md), and
 [design](docs/DESIGN.md).
 
 **CipherTLS** makes real OpenSSL verifiable, version-accurate, and safe for both humans and AI
@@ -41,8 +42,9 @@ natural-language task selection (`M7`) is evaluated against that deterministic b
 checks (`M0`+) and workshop lessons remain later slices.
 
 Selected direction: [program map](docs/program.md), [companion design](docs/design/companion.md),
-[DR-008](docs/decisions/DR-008-companion-first.md), and
-[DR-009](docs/decisions/DR-009-ciphertls-org-and-rename.md). **M6** is the first delivery target.
+[DR-008](docs/decisions/DR-008-companion-first.md),
+[DR-009](docs/decisions/DR-009-ciphertls-org-and-rename.md), and
+[DR-010](docs/decisions/DR-010-rust-core-and-go-sdk.md) (Rust core & CLI + stdlib zero-CGo Go SDK).
 
 Maintainer: `veronaimars`. License: Apache-2.0.
 
@@ -60,24 +62,25 @@ Maintainer: `veronaimars`. License: Apache-2.0.
 selective drift detection, and a typed `companion-result/v1` contract that separates execution
 errors, observations, and cryptographic assertions.
 
-## A look (`v0.1` M6 target — illustrative, not yet captured from a release)
+## A look (`M6` — captured output on macOS arm64, OpenSSL 4.1.1, `2026-12-05`)
 
 ```text
 $ ciphertls-core doc --binary /opt/homebrew/bin/openssl x509 -enddate
-binary:   /opt/homebrew/bin/openssl  (OpenSSL 4.1.0, 23 Oct 2026)
-source:   openssl/openssl@openssl-4.1.0  doc/man1/openssl-x509.pod.in (sha256: <pinned>)
-section:  OPTIONS / -enddate   last_checked: 2026-11-24T00:00:00Z (offline-ok)
-  Prints out the expiry date of the certificate, that is the notAfter date.
+source:   openssl-4.1.1@e6d19b7e (openssl-x509)
+section:  openssl-x509:-enddate (sha256: 37a73615eb77f87df23c4b49e24cfea8bf29451cbd7ba4675b3c9c53ae9ae461)
+checked:  2026-12-05T14:48:00Z (offline=true)
+
+=item B<-enddate>
+
+Prints out the expiry date of the certificate, that is the notAfter date.
 
 $ ciphertls-core task run certificate.expiry --binary /opt/homebrew/bin/openssl --cert leaf.pem
-plan:     /opt/homebrew/bin/openssl x509 -in leaf.pem -noout -enddate
 status:   completed (exit 0)
-observed: notAfter=Nov 24 21:00:00 2027 GMT  (2027-11-24T21:00:00Z)
+observed: notAfter=Dec 31 23:59:59 2027 GMT (2027-12-31T23:59:59Z)
 verdict:  none (expiry observation only; not trust, hostname, or revocation validation)
 ```
 
-*Illustrative output only, not a captured release run. Published examples must come from real
-acceptance runs once M6 ships.*
+Add `--json` to any subcommand for canonical `spec/companion-result-v1.md` output.
 
 ## Later roadmap (`M0`+ shared engine)
 
@@ -87,18 +90,23 @@ and [docs/PHASES.md](docs/PHASES.md).
 
 ## Status & Layout
 
-Scaffold + `M6.0` spike. Delivery state lives in [docs/PHASES.md](docs/PHASES.md), proven by
-[hack/acceptance/phases.json](hack/acceptance/phases.json). Program PRD: [docs/PRD.md](docs/PRD.md).
+`M6` (`M6.0`–`M6.4`) ✅ verified (`sh hack/ci.sh` and `python3 -B hack/acceptance.py --phase M6`);
+`M7` and `M0`–`M2` remain pending skeletons. Delivery state lives in
+[docs/PHASES.md](docs/PHASES.md), proven by [hack/acceptance/phases.json](hack/acceptance/phases.json).
+Program PRD: [docs/PRD.md](docs/PRD.md).
 
 | Path | What |
 |---|---|
-| `cmd/ciphertls-core/` | CLI entry point (scaffold stub until M6.1) |
-| `pkg/` | Package boundaries: `pkg/reference`, `pkg/bridge`, optional `pkg/nl` (M6/M7); later `corpus`, `check`, `sandbox`, `host` |
-| `packs/` | Reference, workflow, and optional NL pack boundaries |
-| `corpus/` | OpenSSL manuals copied by release tag (M0+); see `THIRD_PARTY.md` |
+| `crates/ciphertls-schema/` | Zero-dependency FIPS 180-4 SHA-256, canonical JSON, and `companion-result/v1` wire types |
+| `crates/ciphertls-core/` | Immutable reference pack store, selective drift detector, host probe, and bounded shell-free bridge |
+| `crates/ciphertls-cli/` | Standalone `ciphertls-core` binary (`version`, `host probe`, `doc`, `task plan/run`, `drift check`) |
+| `bindings/go/` | Primary Go SDK (`github.com/ciphertls-io/core/bindings/go`, stdlib-only, `CGO_ENABLED=0`) + `TestM6_*` suite |
+| `spec/` | Language-neutral wire contracts (`spec/companion-result-v1.md`) |
+| `packs/reference/` | Pinned immutable upstream OpenSSL manual packs (`openssl-4.1.0`, `openssl-4.1.1`) |
+| `corpus/` | Full OpenSSL manuals copied by release tag (M0+); see `THIRD_PARTY.md` |
 | `rules/` | Shared correctness and policy rules (`rules/correctness/` first) |
 | `docs/` | `PRD.md`, `program.md`, `DESIGN.md`, `design/companion.md`, `PHASES.md`, `decisions/`, `user/` |
-| `hack/` | `ci.sh` (local commit gate), `check.sh` (privacy scrub), `acceptance.py`, `spike/` |
+| `hack/` | `ci.sh` (local commit gate), `check.sh` (privacy scrub), `acceptance.py`, `acceptance/m6.sh`, `spike/` |
 
 ## Contributing
 
