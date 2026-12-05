@@ -112,8 +112,16 @@ func TestM6_ExpiryValidPEM(t *testing.T) {
 	if res.Provenance.PlanSHA256 != plan.PlanSHA256 {
 		t.Fatalf("plan hash mismatch: %q vs %q", res.Provenance.PlanSHA256, plan.PlanSHA256)
 	}
-	if res.ReferenceStatus.SourceCommit != "2f4e3a5fec05394068cfa7379890ab552483a8a6" {
-		t.Fatalf("unexpected source commit: %q", res.ReferenceStatus.SourceCommit)
+	pinnedCommits := map[string]string{
+		"4.1.0": "2f4e3a5fec05394068cfa7379890ab552483a8a6",
+		"4.1.1": "e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39",
+	}
+	wantCommit, ok := pinnedCommits[res.Provenance.Version]
+	if !ok {
+		t.Fatalf("unexpected tested OpenSSL version: %q", res.Provenance.Version)
+	}
+	if res.ReferenceStatus.SourceCommit != wantCommit {
+		t.Fatalf("unexpected source commit for %s: got %q want %q", res.Provenance.Version, res.ReferenceStatus.SourceCommit, wantCommit)
 	}
 }
 

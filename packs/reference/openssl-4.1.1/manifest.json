@@ -1,0 +1,33 @@
+{
+  "schema": "reference-pack/v1",
+  "pack_id": "openssl-4.1.1",
+  "implementation": "OpenSSL",
+  "version": "4.1.1",
+  "source_release": "openssl-4.1.1",
+  "source_tag_sha": "084cfcafe95b030d95397788996ddcd5a2130e80",
+  "source_commit": "e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39",
+  "last_checked_utc": "2026-12-05T14:48:00Z",
+  "refresh_error": "",
+  "pages": [
+    {
+      "page": "openssl-x509",
+      "file": "openssl-x509.pod.in",
+      "source_url": "https://raw.githubusercontent.com/openssl/openssl/e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39/doc/man1/openssl-x509.pod.in",
+      "source_sha256": "5280e8e12061c3127fd861f7aed7ec6488bad3664a311cfb8d72c14fcfa9b161",
+      "sections": [
+        {
+          "name": "-enddate",
+          "locator": "openssl-x509:-enddate",
+          "sha256": "37a73615eb77f87df23c4b49e24cfea8bf29451cbd7ba4675b3c9c53ae9ae461",
+          "affected_workflows": ["certificate.expiry"]
+        },
+        {
+          "name": "-modulus",
+          "locator": "openssl-x509:-modulus",
+          "sha256": "c5ce2200925253cf5b59576269cdbc0796d167d21419c9a53ba495d3fffc56ca",
+          "affected_workflows": ["key.modulus_legacy"]
+        }
+      ]
+    }
+  ]
+}
