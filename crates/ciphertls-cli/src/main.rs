@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use ciphertls_core::bridge::{plan_expiry, probe_binary, run_expiry, TASK_CERTIFICATE_EXPIRY};
+use ciphertls_core::corpus::{build_corpus_index, diff_corpus_page};
+use ciphertls_core::host::probe_host_stack;
 use ciphertls_core::reference::{
     detect_page_drift, normalize_page_name, FetchedSource, ReferenceStore, SourceFetcher,
 };
@@ -27,6 +29,7 @@ fn main() -> ExitCode {
         "doc" => cmd_doc(&args[1..]),
         "task" => cmd_task(&args[1..]),
         "drift" => cmd_drift(&args[1..]),
+        "corpus" => cmd_corpus(&args[1..]),
         "reference" => cmd_reference(&args[1..]),
         "nl" => cmd_nl(&args[1..]),
         other => {
@@ -43,7 +46,9 @@ fn print_usage() {
          \n\
          Usage:\n\
            ciphertls-core version [--json]\n\
-           ciphertls-core host probe --binary <path> [--packs <dir>] [--json]\n\
+           ciphertls-core host probe [--binary <path> | --all] [--packs <dir>] [--json]\n\
+           ciphertls-core corpus index <version> [--corpus <dir>] [--json]\n\
+           ciphertls-core corpus diff <from-ver> <to-ver> <page> [--corpus <dir>] [--json]\n\
            ciphertls-core doc (--binary <path> | --impl <name> --version <ver>) [--packs <dir>] <page> <section> [--json]\n\
            ciphertls-core task plan certificate.expiry --binary <path> --cert <path> [--packs <dir>] [--json]\n\
            ciphertls-core task run certificate.expiry --binary <path> --cert <path> [--plan-sha256 <sha>] [--packs <dir>] [--json]\n\
@@ -102,6 +107,7 @@ fn cmd_host(args: &[String]) -> ExitCode {
     }
     let mut binary: Option<String> = None;
     let mut packs: Option<String> = None;
+    let mut all_mode = false;
     let mut json_mode = false;
     let mut i = 1;
     while i < args.len() {
@@ -114,6 +120,7 @@ fn cmd_host(args: &[String]) -> ExitCode {
                 i += 1;
                 packs = args.get(i).cloned();
             }
+            "--all" => all_mode = true,
             "--json" => json_mode = true,
             other => {
                 eprintln!("ciphertls-core host probe: unknown flag '{other}'");
@@ -122,11 +129,43 @@ fn cmd_host(args: &[String]) -> ExitCode {
         }
         i += 1;
     }
-    let Some(bin_path) = binary else {
-        eprintln!("ciphertls-core host probe: --binary <path> is required");
-        return ExitCode::from(2);
-    };
 
+    if all_mode || binary.is_none() {
+        let stack = probe_host_stack(&Limits::m6_frozen());
+        if json_mode {
+            println!("{}", stack.to_json_value().to_canonical_string());
+        } else {
+            println!("os:         {}/{}", stack.os_name, stack.os_arch);
+            println!("binaries:");
+            for b in &stack.binaries {
+                println!(
+                    "  [path#{}] {} -> {} {} (providers: {:?})",
+                    b.on_path_rank, b.path, b.implementation, b.version, b.providers
+                );
+            }
+            println!("consumers:");
+            for c in &stack.consumers {
+                println!(
+                    "  {} -> {} {} (via {})",
+                    c.name, c.implementation, c.version, c.how
+                );
+            }
+            if !stack.env_overrides.is_empty() {
+                println!("env_overrides: {}", stack.env_overrides.join(", "));
+            }
+            if stack.mismatches.is_empty() {
+                println!("mismatches: none");
+            } else {
+                println!("mismatches ({}):", stack.mismatches.len());
+                for mm in &stack.mismatches {
+                    println!("  [{}] {}", mm.kind, mm.detail);
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    let bin_path = binary.expect("checked");
     let store = ReferenceStore::new(resolve_packs_dir(packs));
     let probe = probe_binary(Path::new(&bin_path), &store, &Limits::m6_frozen());
     if json_mode {
@@ -144,6 +183,154 @@ fn cmd_host(args: &[String]) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    }
+}
+
+fn resolve_corpus_dir(explicit: Option<String>) -> PathBuf {
+    if let Some(p) = explicit {
+        return PathBuf::from(p);
+    }
+    if let Ok(env_dir) = env::var("CIPHERTLS_CORPUS_DIR") {
+        if !env_dir.trim().is_empty() {
+            return PathBuf::from(env_dir);
+        }
+    }
+    let cwd_corpus = PathBuf::from("corpus");
+    if cwd_corpus.is_dir() {
+        return cwd_corpus;
+    }
+    if let Ok(exe) = env::current_exe() {
+        let mut cur = exe.parent().map(Path::to_path_buf);
+        for _ in 0..5 {
+            if let Some(dir) = cur {
+                let candidate = dir.join("corpus");
+                if candidate.is_dir() {
+                    return candidate;
+                }
+                cur = dir.parent().map(Path::to_path_buf);
+            } else {
+                break;
+            }
+        }
+    }
+    cwd_corpus
+}
+
+fn cmd_corpus(args: &[String]) -> ExitCode {
+    let Some(sub) = args.first().map(String::as_str) else {
+        eprintln!("ciphertls-core corpus: expected 'index' or 'diff'");
+        return ExitCode::from(2);
+    };
+    let mut corpus_dir: Option<String> = None;
+    let mut json_mode = false;
+    let mut positional: Vec<String> = Vec::new();
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--corpus" => {
+                i += 1;
+                corpus_dir = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                if other.starts_with("--") {
+                    eprintln!("ciphertls-core corpus {sub}: unknown flag '{other}'");
+                    return ExitCode::from(2);
+                }
+                positional.push(other.to_string());
+            }
+        }
+        i += 1;
+    }
+    let root = resolve_corpus_dir(corpus_dir);
+    match sub {
+        "index" => {
+            if positional.len() != 1 {
+                eprintln!("ciphertls-core corpus index: expected <version> (e.g. 4.1)");
+                return ExitCode::from(2);
+            }
+            match build_corpus_index(&root, &positional[0]) {
+                Err(e) => {
+                    eprintln!("ciphertls-core corpus index: {e}");
+                    ExitCode::from(1)
+                }
+                Ok(idx) => {
+                    if json_mode {
+                        println!("{}", idx.to_json_value().to_canonical_string());
+                    } else {
+                        println!(
+                            "corpus {} ({} @ {}):",
+                            idx.version,
+                            idx.tag,
+                            &idx.commit[..8.min(idx.commit.len())]
+                        );
+                        for p in &idx.pages {
+                            println!("  {} ({} options)", p.page, p.options.len());
+                        }
+                    }
+                    ExitCode::SUCCESS
+                }
+            }
+        }
+        "diff" => {
+            if positional.len() != 3 {
+                eprintln!("ciphertls-core corpus diff: expected <from-ver> <to-ver> <page> (e.g. 3.5 4.1 openssl-req)");
+                return ExitCode::from(2);
+            }
+            match diff_corpus_page(&root, &positional[0], &positional[1], &positional[2]) {
+                Err(e) => {
+                    eprintln!("ciphertls-core corpus diff: {e}");
+                    ExitCode::from(1)
+                }
+                Ok(diff) => {
+                    if json_mode {
+                        println!("{}", diff.to_json_value().to_canonical_string());
+                    } else {
+                        println!(
+                            "{}: {} ({}) -> {} ({})",
+                            diff.page,
+                            diff.from_tag,
+                            &diff.from_commit[..8.min(diff.from_commit.len())],
+                            diff.to_tag,
+                            &diff.to_commit[..8.min(diff.to_commit.len())]
+                        );
+                        println!(
+                            "  added ({}):   {}",
+                            diff.added.len(),
+                            diff.added
+                                .iter()
+                                .map(|o| o.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        );
+                        println!(
+                            "  removed ({}): {}",
+                            diff.removed.len(),
+                            diff.removed
+                                .iter()
+                                .map(|o| o.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        );
+                        println!(
+                            "  changed ({}): {}",
+                            diff.changed.len(),
+                            diff.changed
+                                .iter()
+                                .map(|o| o.name.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        );
+                        println!("  unchanged:    {}", diff.unchanged_count);
+                    }
+                    ExitCode::SUCCESS
+                }
+            }
+        }
+        other => {
+            eprintln!("ciphertls-core corpus: unknown subcommand '{other}'");
+            ExitCode::from(2)
+        }
     }
 }
 
