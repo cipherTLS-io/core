@@ -1,0 +1,6 @@
+repo    https://github.com/openssl/openssl
+tag     openssl-4.1.1
+tag_sha 084cfcafe95b030d95397788996ddcd5a2130e80
+commit  e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39
+copied  2026-12-05T15:33:00Z
+paths   doc/man1/openssl-verify.pod.in doc/man1/openssl-x509.pod.in doc/man1/openssl-req.pod.in
