@@ -28,6 +28,7 @@ fn main() -> ExitCode {
         "task" => cmd_task(&args[1..]),
         "drift" => cmd_drift(&args[1..]),
         "reference" => cmd_reference(&args[1..]),
+        "nl" => cmd_nl(&args[1..]),
         other => {
             eprintln!("ciphertls-core: unknown command '{other}'");
             print_usage();
@@ -47,7 +48,9 @@ fn print_usage() {
            ciphertls-core task plan certificate.expiry --binary <path> --cert <path> [--packs <dir>] [--json]\n\
            ciphertls-core task run certificate.expiry --binary <path> --cert <path> [--plan-sha256 <sha>] [--packs <dir>] [--json]\n\
            ciphertls-core drift check --pack <id> --page <page> --candidate <file> [--commit <sha>] [--runtime-changed] [--packs <dir>] [--json]\n\
-           ciphertls-core reference refresh --pack <id> --page <page> [--candidate <file> | --simulate-error <msg>] [--persist-error] [--packs <dir>] [--json]"
+           ciphertls-core reference refresh --pack <id> --page <page> [--candidate <file> | --simulate-error <msg>] [--persist-error] [--packs <dir>] [--json]\n\
+           ciphertls-core nl route --enable-nl [--router baseline|candidate] --query <text> [--json]\n\
+           ciphertls-core nl eval --enable-nl --dataset <eval-heldout.json> [--json]"
     );
 }
 
@@ -598,4 +601,129 @@ fn cmd_reference(args: &[String]) -> ExitCode {
             }
         }
     }
+}
+
+#[cfg(feature = "nl")]
+fn cmd_nl(args: &[String]) -> ExitCode {
+    let Some(sub) = args.first().map(String::as_str) else {
+        eprintln!("ciphertls-core nl: expected 'route' or 'eval'");
+        return ExitCode::from(2);
+    };
+    let mut enable_nl = false;
+    let mut router = "candidate".to_string();
+    let mut query: Option<String> = None;
+    let mut dataset: Option<String> = None;
+    let mut json_mode = false;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--enable-nl" => enable_nl = true,
+            "--router" => {
+                i += 1;
+                if let Some(r) = args.get(i) {
+                    router = r.clone();
+                }
+            }
+            "--query" => {
+                i += 1;
+                query = args.get(i).cloned();
+            }
+            "--dataset" => {
+                i += 1;
+                dataset = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("ciphertls-core nl {sub}: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    if !enable_nl {
+        eprintln!("ciphertls-core nl: optional NL adapter requires explicit --enable-nl opt-in");
+        return ExitCode::from(2);
+    }
+
+    match sub {
+        "route" => {
+            let Some(q) = query else {
+                eprintln!("ciphertls-core nl route: --query <text> is required");
+                return ExitCode::from(2);
+            };
+            let res = match router.as_str() {
+                "baseline" => ciphertls_nl::route_baseline(&q),
+                "candidate" => ciphertls_nl::route_candidate(&q),
+                other => {
+                    eprintln!("ciphertls-core nl route: unknown router '{other}' (use baseline|candidate)");
+                    return ExitCode::from(2);
+                }
+            };
+            if json_mode {
+                println!("{}", res.to_json_value().to_canonical_string());
+            } else {
+                println!(
+                    "status={} task={} cert_path={} reason={}",
+                    res.status, res.task_id, res.slots.cert_path, res.reason
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        "eval" => {
+            let Some(ds_path) = dataset else {
+                eprintln!("ciphertls-core nl eval: --dataset <path> is required");
+                return ExitCode::from(2);
+            };
+            let raw = match fs::read_to_string(&ds_path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("ciphertls-core nl eval: read {ds_path}: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match ciphertls_nl::evaluate_heldout(&raw) {
+                Err(e) => {
+                    eprintln!("ciphertls-core nl eval: {e}");
+                    ExitCode::from(2)
+                }
+                Ok(report) => {
+                    if json_mode {
+                        println!("{}", report.to_json_value().to_canonical_string());
+                    } else {
+                        println!(
+                            "baseline:  {}/{} exact, {}/{} pos, {} false_exec (median {}us)",
+                            report.baseline.exact_correct,
+                            report.baseline.total,
+                            report.baseline.positive_matched,
+                            report.baseline.positive_total,
+                            report.baseline.false_executions,
+                            report.baseline.median_us
+                        );
+                        println!(
+                            "candidate: {}/{} exact, {}/{} pos, {} false_exec (median {}us)",
+                            report.candidate.exact_correct,
+                            report.candidate.total,
+                            report.candidate.positive_matched,
+                            report.candidate.positive_total,
+                            report.candidate.false_executions,
+                            report.candidate.median_us
+                        );
+                    }
+                    ExitCode::SUCCESS
+                }
+            }
+        }
+        other => {
+            eprintln!("ciphertls-core nl: unknown subcommand '{other}'");
+            ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(not(feature = "nl"))]
+fn cmd_nl(_args: &[String]) -> ExitCode {
+    eprintln!("ciphertls-core nl: built without optional 'nl' feature; ordinary M6 commands remain available");
+    ExitCode::from(2)
 }

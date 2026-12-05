@@ -1,0 +1,10 @@
+[package]
+name = "ciphertls-nl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Optional bounded natural-language task selector for CipherTLS M7 (never emits argv or executes)"
+
+[dependencies]
+ciphertls-schema = { path = "../ciphertls-schema" }

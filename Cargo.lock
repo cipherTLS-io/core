@@ -7,11 +7,19 @@ name = "ciphertls-cli"
 version = "0.1.0"
 dependencies = [
  "ciphertls-core",
+ "ciphertls-nl",
  "ciphertls-schema",
 ]
 
 [[package]]
 name = "ciphertls-core"
+version = "0.1.0"
+dependencies = [
+ "ciphertls-schema",
+]
+
+[[package]]
+name = "ciphertls-nl"
 version = "0.1.0"
 dependencies = [
  "ciphertls-schema",

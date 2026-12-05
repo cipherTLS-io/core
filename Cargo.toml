@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/ciphertls-schema",
     "crates/ciphertls-core",
+    "crates/ciphertls-nl",
     "crates/ciphertls-cli",
 ]
 

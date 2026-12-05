@@ -10,6 +10,11 @@ description = "Standalone ciphertls-core CLI exposing canonical JSON contracts"
 name = "ciphertls-core"
 path = "src/main.rs"
 
+[features]
+default = ["nl"]
+nl = ["dep:ciphertls-nl"]
+
 [dependencies]
 ciphertls-core = { path = "../ciphertls-core" }
 ciphertls-schema = { path = "../ciphertls-schema" }
+ciphertls-nl = { path = "../ciphertls-nl", optional = true }
