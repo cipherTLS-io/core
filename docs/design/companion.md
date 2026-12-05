@@ -134,7 +134,7 @@ before the gate flips `skeleton: false`. Pending rows are reported apart from fa
 | Wrong release or unknown implementation | Explicit unsupported/mismatch; no fallback to latest | `TestM6_ReferenceUnsupportedBuild` | passing (`2026-12-04`) |
 | Related / unrelated source change | Only declared dependents selected; runtime and explanation review reported separately | `TestM6_DriftSelectiveDependents` | passing (`2026-12-04`) |
 | No NL package | Reference lookup and explicit expiry task still work | `TestM6_NoNLDependency` | passing (`2026-12-04`) |
-| Ambiguous/unsupported NL | Clarification/unsupported, no command execution | `TestM7_NLAbstentionAndSafety` | pending |
+| Ambiguous/unsupported NL | Clarification/unsupported, no command execution | `TestM7_NLAbstentionAndSafety` | passing (`2026-12-05`) |
 
 M6 gates prove the deterministic journey and reference behavior; M7 gates prove the optional NL
 integration and record the baseline comparison. A clean installation and user-facing preview are

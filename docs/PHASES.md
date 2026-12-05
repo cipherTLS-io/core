@@ -1,8 +1,8 @@
 ---
 repo: core
 schema: phases/v1
-current_phase: M7
-updated: 2026-12-04
+current_phase: M0
+updated: 2026-12-05
 updated_by: veronaimars
 phases:
   - id: M6
@@ -76,34 +76,42 @@ phases:
             desc: "Replace hack/acceptance/m6.sh with real proof and flip skeleton to false in the same change; record exact supported builds and clean-checkout evidence"
   - id: M7
     title: "Optional NL task selection experiment (design \u00a75.6; R15, R18)"
-    status: todo
+    status: done
+    completed: 2026-12-05
     depends_on: ["M6"]
     subphases:
       - id: M7.0
         title: "Spike \u2014 baseline and held-out evaluation"
-        status: todo
+        status: done
+        completed: 2026-12-05
         deliverables:
           - id: M7.0-d1
-            done: false
+            done: true
+            proof: "packs/nl/eval-heldout.json (35 cases, SHA-256 11fa1eb2...) + docs/findings-m7.md record deterministic baseline (17/35 exact, 2/10 pos, 0 false_exec) vs. bounded-lexical-v1 (35/35 exact, 10/10 pos, 0 false_exec, 9us median)"
             desc: "Record deterministic task-selection baseline, held-out paraphrase/negation/ambiguity/out-of-scope cases and a candidate router; no model is preselected"
       - id: M7.1
         title: "Optional router boundary"
-        status: todo
+        status: done
+        completed: 2026-12-05
         deliverables:
           - id: M7.1-d1
-            done: false
-            desc: "Implement pkg/nl as a separately enabled adapter returning matched task ID and typed slots, clarify, or unsupported; retain the ordinary task path"
+            done: true
+            proof: "crates/ciphertls-nl (optional Cargo feature 'nl', explicit --enable-nl flag) + bindings/go RouteNL/EvalNL; verified with --no-default-features zero-NL build and TestM7_NLAbstentionAndSafety"
+            desc: "Implement optional NL adapter returning matched task ID and typed slots, clarify, or unsupported; retain the ordinary task path"
         acceptance:
           - id: M7.1-a1
-            met: false
+            met: true
+            proof: "python3 -B hack/acceptance.py --phase M7 (PASS 2026-12-05)"
             check: "NL cannot supply argv, change sources or execute; ambiguous, negated and out-of-scope requests do not run the task; held-out results compare correct routing, abstention, latency and maintenance against the baseline"
             method: e2e
       - id: M7.2
         title: "gate"
-        status: todo
+        status: done
+        completed: 2026-12-05
         deliverables:
           - id: M7.2-d1
-            done: false
+            done: true
+            proof: "hack/acceptance/m7.sh + hack/acceptance/phases.json (skeleton: false) + docs/findings-m7.md (keep opt-in lexical adapter, do not bundle neural/LLM weights for 1-task v0.1)"
             desc: "Replace hack/acceptance/m7.sh with actual comparison evidence; document keep, revise or drop decision before treating NL as a product feature"
   - id: M0
     title: "Walking skeleton — one man page by tag, indexed and diffed; one check in a pinned container; the host probed (design §7)"
@@ -228,7 +236,7 @@ skeleton for the real acceptance script. Deliverable ids are `M<N>.<k>-d<j>`, ac
 > Phase IDs are permanent identifiers (never renumbered once cited in issues and decision records).
 > Under [DR-008](decisions/DR-008-companion-first.md), delivery order is **`M6` (`v0.1` companion
 > foundation) → optional `M7` (NL router eval) → `M0`–`M2` (later container engine & corpus)**.
-> `M6` (`M6.0`–`M6.4`) is ✅ done (`hack/acceptance/m6.sh`, 2026-12-04); optional `M7` and later `M0`–`M2` remain ⬜ todo.
+> `M6` (`M6.0`–`M6.4`) and optional `M7` (`M7.0`–`M7.2`) are ✅ done (`hack/acceptance/m6.sh`, `hack/acceptance/m7.sh`, 2026-12-05); later `M0`–`M2` remain ⬜ todo.
 
 ## Mirror
 

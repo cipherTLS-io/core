@@ -33,6 +33,6 @@
     "tier": "e2e",
     "requires": [],
     "manual": false,
-    "skeleton": true
+    "skeleton": false
   }
 }
