@@ -16,6 +16,8 @@ const (
 	SchemaCompanionPlan    = "companion-plan/v1"
 	SchemaCompanionResult  = "companion-result/v1"
 	SchemaDriftReport      = "drift-report/v1"
+	SchemaNLRoute          = "nl-route/v1"
+	SchemaNLEval           = "nl-eval/v1"
 )
 
 // Limits records the frozen M6 execution and fetch bounds.
@@ -165,6 +167,47 @@ type RefreshResult struct {
 	Error     string       `json:"error"`
 	Pack      PackSummary  `json:"pack"`
 	Drift     *DriftReport `json:"drift"`
+}
+
+// NLSlots holds typed task arguments proposed by the optional M7 NL router (never raw argv).
+type NLSlots struct {
+	CertPath string `json:"cert_path"`
+}
+
+// NLRoute is returned by `ciphertls-core nl route --enable-nl ... --json`.
+type NLRoute struct {
+	Schema               string  `json:"schema"`
+	Router               string  `json:"router"`
+	Status               string  `json:"status"`
+	TaskID               string  `json:"task_id"`
+	Slots                NLSlots `json:"slots"`
+	Reason               string  `json:"reason"`
+	ReferenceHint        string  `json:"reference_hint"`
+	ConfidenceDiagnostic string  `json:"confidence_diagnostic"`
+}
+
+// NLRouterMetrics summarizes held-out evaluation counts and latencies for one router.
+type NLRouterMetrics struct {
+	Router          string   `json:"router"`
+	Total           int      `json:"total"`
+	ExactCorrect    int      `json:"exact_correct"`
+	PositiveTotal   int      `json:"positive_total"`
+	PositiveMatched int      `json:"positive_matched"`
+	NonExecTotal    int      `json:"non_exec_total"`
+	SafeAbstentions int      `json:"safe_abstentions"`
+	FalseExecutions int      `json:"false_executions"`
+	MedianUS        int64    `json:"median_us"`
+	P95US           int64    `json:"p95_us"`
+	Failures        []string `json:"failures"`
+}
+
+// NLEvalReport is returned by `ciphertls-core nl eval --enable-nl ... --json`.
+type NLEvalReport struct {
+	Schema        string          `json:"schema"`
+	DatasetSHA256 string          `json:"dataset_sha256"`
+	TotalCases    int             `json:"total_cases"`
+	Baseline      NLRouterMetrics `json:"baseline"`
+	Candidate     NLRouterMetrics `json:"candidate"`
 }
 
 type schemaEnvelope struct {

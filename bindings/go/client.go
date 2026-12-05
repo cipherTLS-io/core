@@ -296,3 +296,29 @@ func (c *Client) SimulateFailedRefresh(ctx context.Context, packID, page, reason
 	}
 	return &out, nil
 }
+
+// RouteNL invokes the opt-in M7 natural-language task selector (`--enable-nl`).
+// It returns only a task ID and typed slots (never argv) and never executes OpenSSL.
+func (c *Client) RouteNL(ctx context.Context, query, router string) (*NLRoute, []byte, error) {
+	args := []string{"nl", "route", "--enable-nl", "--query", query}
+	if router != "" {
+		args = append(args, "--router", router)
+	}
+	args = append(args, "--json")
+	var out NLRoute
+	raw, err := c.runJSON(ctx, args, SchemaNLRoute, false, &out)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &out, raw, nil
+}
+
+// EvalNL evaluates deterministic baseline vs. candidate NL router over a held-out dataset.
+func (c *Client) EvalNL(ctx context.Context, datasetPath string) (*NLEvalReport, error) {
+	args := []string{"nl", "eval", "--enable-nl", "--dataset", datasetPath, "--json"}
+	var out NLEvalReport
+	if _, err := c.runJSON(ctx, args, SchemaNLEval, false, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

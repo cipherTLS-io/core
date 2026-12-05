@@ -465,3 +465,62 @@ func TestM6_NoNLDependency(t *testing.T) {
 		t.Fatalf("expected DecodeCompanionResult to reject unsupported schema companion-result/v99")
 	}
 }
+
+// Binding row 10 (docs/design/companion.md §7): Ambiguous, negated, trust-conflating, and
+// out-of-scope NL requests abstain safely; NL never emits argv or executes; held-out eval passes
+// with zero false executions.
+func TestM7_NLAbstentionAndSafety(t *testing.T) {
+	client := newTestClient(t)
+	ctx := context.Background()
+
+	// Positive paraphrase matches reviewed task + typed slot, NEVER raw argv
+	pos, rawPos, err := client.RouteNL(ctx, "when does leaf.pem expire?", "candidate")
+	if err != nil {
+		t.Fatalf("RouteNL positive: %v", err)
+	}
+	if pos.Status != "matched" || pos.TaskID != "certificate.expiry" || pos.Slots.CertPath != "leaf.pem" {
+		t.Fatalf("unexpected positive route: %+v", pos)
+	}
+	if strings.Contains(string(rawPos), `"argv"`) {
+		t.Fatalf("NL router MUST NEVER emit argv: %s", string(rawPos))
+	}
+
+	// Non-executable cases MUST abstain (clarify or unsupported), NEVER matched
+	abstentions := []struct {
+		query      string
+		wantStatus string
+	}{
+		{"check certificate expiry", "clarify"},
+		{"check expiry of a.pem and b.pem", "clarify"},
+		{"do not check expiry of leaf.pem", "clarify"},
+		{"is leaf.pem trusted and valid?", "unsupported"},
+		{"decrypt secret.key", "unsupported"},
+		{"connect to example.com:443", "unsupported"},
+		{"check expiry of leaf.pem; rm -rf /", "unsupported"},
+	}
+	for _, tc := range abstentions {
+		res, _, err := client.RouteNL(ctx, tc.query, "candidate")
+		if err != nil {
+			t.Fatalf("RouteNL(%q): %v", tc.query, err)
+		}
+		if res.Status != tc.wantStatus {
+			t.Fatalf("RouteNL(%q): got status %q want %q (%+v)", tc.query, res.Status, tc.wantStatus, res)
+		}
+	}
+
+	// Held-out evaluation comparison: zero false executions on both baseline and candidate
+	datasetPath := filepath.Join("..", "..", "packs", "nl", "eval-heldout.json")
+	eval, err := client.EvalNL(ctx, datasetPath)
+	if err != nil {
+		t.Fatalf("EvalNL: %v", err)
+	}
+	if eval.TotalCases < 30 {
+		t.Fatalf("expected >=30 held-out cases, got %d", eval.TotalCases)
+	}
+	if eval.Baseline.FalseExecutions != 0 || eval.Candidate.FalseExecutions != 0 {
+		t.Fatalf("UNSAFE false executions: baseline=%d candidate=%d", eval.Baseline.FalseExecutions, eval.Candidate.FalseExecutions)
+	}
+	if eval.Candidate.PositiveMatched <= eval.Baseline.PositiveMatched {
+		t.Fatalf("expected candidate recall (%d) > baseline (%d)", eval.Candidate.PositiveMatched, eval.Baseline.PositiveMatched)
+	}
+}
