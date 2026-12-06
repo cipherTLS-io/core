@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1
+# Pinned unmodified OpenSSL 3.5.9 release image (M0.1).
+# Commit verified against corpus/3.5/SOURCE before compiling.
+
+FROM debian:bookworm-slim AS builder
+
+ARG OPENSSL_TAG=openssl-3.5.9
+ARG OPENSSL_COMMIT=45e844fa2a14ec92d146bd8f5778ac130b6625fb
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        git \
+        perl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN git clone --depth 1 --branch "${OPENSSL_TAG}" https://github.com/openssl/openssl.git openssl \
+    && cd openssl \
+    && ACTUAL="$(git rev-parse HEAD)" \
+    && test "${ACTUAL}" = "${OPENSSL_COMMIT}" \
+    && ./Configure --prefix=/opt/openssl --openssldir=/opt/openssl/ssl no-tests \
+    && make -j"$(nproc)" \
+    && make install_sw
+
+FROM debian:bookworm-slim AS runtime
+
+RUN groupadd -g 10001 ciphertls \
+    && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin ciphertls
+
+COPY --from=builder /opt/openssl /opt/openssl
+
+ENV PATH="/opt/openssl/bin:/usr/bin:/bin"
+ENV LD_LIBRARY_PATH="/opt/openssl/lib64:/opt/openssl/lib"
+
+RUN /opt/openssl/bin/openssl version -a | grep -F "OpenSSL 3.5.9"
+
+USER 10001:10001
+WORKDIR /work
+ENTRYPOINT ["/opt/openssl/bin/openssl"]
