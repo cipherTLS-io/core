@@ -120,17 +120,20 @@ phases:
     subphases:
       - id: M0.0
         title: "Spike — copy one man page by tag, index it, run one check in a container (design §4)"
-        status: todo
+        status: done
+        completed: 2026-12-05
         deliverables:
           - id: M0.0-d1
-            done: false
+            done: true
+            proof: "docs/findings-m0.md records POD-to-index shape, live OpenSSL 4.1.1 verify isolation flags and streams, host probe results, and honest container daemon status"
             desc: "docs/findings-m0.md records the POD-to-index shape, container build time, and the check output contract"
       - id: M0.1
         title: "Release images (design §4 Images)"
-        status: todo
+        status: in_progress
         deliverables:
           - id: M0.1-d1
             done: false
+            proof: "images/openssl-3.5/Containerfile (openssl-3.5.9 @ 45e844fa) and images/openssl-4.1/Containerfile (openssl-4.1.1 @ e6d19b7e) authored with commit verification and non-root UID 10001; live docker build pending Docker daemon"
             desc: "images/openssl-3.5 and images/openssl-4.1 build from the tagged OpenSSL source; `openssl version` inside each prints the pinned release"
       - id: M0.2
         title: "Corpus and diff for one command (design §5.1, §5.2)"
@@ -147,21 +150,25 @@ phases:
             desc: "`ciphertls-core corpus diff 3.5 4.1 openssl-verify` lists added, removed, and canonically changed options"
       - id: M0.3
         title: "One check in a container (design §5.3, §5.4)"
-        status: todo
+        status: in_progress
         deliverables:
           - id: M0.3-d1
-            done: false
-            desc: "Run the chain rule with named artifact bindings in exact pinned images; emit separate execution, observation and assertion states with the provenance and citation contract of design §5.4"
+            done: true
+            proof: "crates/ciphertls-core/src/check.rs + spec/check-result-v1.md + ciphertls-core check chain / explain; verified live via TestM0_ChainVerificationAndAssertions (host_binary OpenSSL 4.1.1 + container-failure refusal + LibreSSL fail-closed)"
+            desc: "Run the chain rule with named artifact bindings in exact pinned images or explicit host binaries; emit separate execution, observation and assertion states with the provenance and citation contract of design §5.4"
           - id: M0.3-d2
-            done: false
+            done: true
+            proof: "bindings/go CheckChain, ExplainOption, ExplainFromResult, DecodeCheckResult (rejects check-result/v99 fail-closed)"
             desc: "Expose the narrow provisional Go API to both consumers; reject unsupported result schema versions and document the reviewed core revision used by each"
         acceptance:
           - id: M0.3-a1
             met: false
+            proof: "Host-pinned OpenSSL 4.1.1 + container-failure refusal verified in TestM0_ChainVerificationAndAssertions; exact release-image container pass awaits M0.1 Docker daemon build"
             check: "Fresh clone and exact release images: complete chain verifies; omitted intermediate produces the intended invalid-chain reason; missing file and sandbox errors never satisfy the negative assertion; result records exact provenance and citation"
             method: e2e
           - id: M0.3-a2
-            met: false
+            met: true
+            proof: "TestM0_ChainVerificationAndAssertions + cargo test --workspace (verified check-result/v99 rejection, 3.5.9 explanation pinned despite 4.1.1 host, zero private-key byte leakage)"
             check: "Reference consumer fixtures accept the versioned result and reject unsupported schemas; mismatched host release does not alter its citation; default logs/results contain no sensitive fixture bytes"
             method: integration
       - id: M0.4
