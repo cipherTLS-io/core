@@ -6,6 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use ciphertls_core::bridge::{plan_expiry, probe_binary, run_expiry, TASK_CERTIFICATE_EXPIRY};
+use ciphertls_core::check::{
+    explain_from_check_result_json, explain_option_for_release, run_chain_check, ChainCheckRequest,
+    ChainTarget,
+};
 use ciphertls_core::corpus::{build_corpus_index, diff_corpus_page};
 use ciphertls_core::host::probe_host_stack;
 use ciphertls_core::reference::{
@@ -30,6 +34,8 @@ fn main() -> ExitCode {
         "task" => cmd_task(&args[1..]),
         "drift" => cmd_drift(&args[1..]),
         "corpus" => cmd_corpus(&args[1..]),
+        "check" => cmd_check(&args[1..]),
+        "explain" => cmd_explain(&args[1..]),
         "reference" => cmd_reference(&args[1..]),
         "nl" => cmd_nl(&args[1..]),
         other => {
@@ -49,6 +55,8 @@ fn print_usage() {
            ciphertls-core host probe [--binary <path> | --all] [--packs <dir>] [--json]\n\
            ciphertls-core corpus index <version> [--corpus <dir>] [--json]\n\
            ciphertls-core corpus diff <from-ver> <to-ver> <page> [--corpus <dir>] [--json]\n\
+           ciphertls-core check chain --root <pem> [--untrusted <pem>] --leaf <pem> (--binary <path> | --image <ref>) [--expect-outcome valid|invalid] [--expect-reason <reason>] [--corpus <dir>] [--json]\n\
+           ciphertls-core explain (--from-result <file.json> [--option <flag>] | --release <ver> [--impl <name>] [--page <page>] --option <flag>) [--corpus <dir>] [--json]\n\
            ciphertls-core doc (--binary <path> | --impl <name> --version <ver>) [--packs <dir>] <page> <section> [--json]\n\
            ciphertls-core task plan certificate.expiry --binary <path> --cert <path> [--packs <dir>] [--json]\n\
            ciphertls-core task run certificate.expiry --binary <path> --cert <path> [--plan-sha256 <sha>] [--packs <dir>] [--json]\n\
@@ -913,4 +921,232 @@ fn cmd_nl(args: &[String]) -> ExitCode {
 fn cmd_nl(_args: &[String]) -> ExitCode {
     eprintln!("ciphertls-core nl: built without optional 'nl' feature; ordinary M6 commands remain available");
     ExitCode::from(2)
+}
+
+fn cmd_check(args: &[String]) -> ExitCode {
+    if args.first().map(String::as_str) != Some("chain") {
+        eprintln!("ciphertls-core check: expected 'chain'");
+        return ExitCode::from(2);
+    }
+    let mut root: Option<PathBuf> = None;
+    let mut untrusted: Option<PathBuf> = None;
+    let mut leaf: Option<PathBuf> = None;
+    let mut binary: Option<PathBuf> = None;
+    let mut image: Option<String> = None;
+    let mut expect_outcome: Option<String> = None;
+    let mut expect_reason: Option<String> = None;
+    let mut corpus_dir: Option<String> = None;
+    let mut json_mode = false;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" => {
+                i += 1;
+                root = args.get(i).map(PathBuf::from);
+            }
+            "--untrusted" => {
+                i += 1;
+                untrusted = args.get(i).map(PathBuf::from);
+            }
+            "--leaf" => {
+                i += 1;
+                leaf = args.get(i).map(PathBuf::from);
+            }
+            "--binary" => {
+                i += 1;
+                binary = args.get(i).map(PathBuf::from);
+            }
+            "--image" => {
+                i += 1;
+                image = args.get(i).cloned();
+            }
+            "--expect-outcome" => {
+                i += 1;
+                expect_outcome = args.get(i).cloned();
+            }
+            "--expect-reason" => {
+                i += 1;
+                expect_reason = args.get(i).cloned();
+            }
+            "--corpus" => {
+                i += 1;
+                corpus_dir = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("ciphertls-core check chain: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let (Some(root), Some(leaf)) = (root, leaf) else {
+        eprintln!("ciphertls-core check chain: --root <pem> and --leaf <pem> are required");
+        return ExitCode::from(2);
+    };
+
+    let target = match (binary, image) {
+        (Some(b), None) => ChainTarget::HostBinary(b),
+        (None, Some(img)) => ChainTarget::ContainerImage(img),
+        (Some(_), Some(_)) => {
+            eprintln!("ciphertls-core check chain: specify either --binary or --image, not both");
+            return ExitCode::from(2);
+        }
+        (None, None) => {
+            eprintln!(
+                "ciphertls-core check chain: specify either --binary <path> or --image <ref>"
+            );
+            return ExitCode::from(2);
+        }
+    };
+
+    let req = ChainCheckRequest {
+        target,
+        root,
+        untrusted,
+        leaf,
+        expect_outcome,
+        expect_reason,
+    };
+    let res = run_chain_check(&req, &resolve_corpus_dir(corpus_dir), &Limits::m6_frozen());
+
+    if json_mode {
+        println!("{}", res.to_json_value().to_canonical_string());
+    } else {
+        println!("rule:        {} ({})", res.rule_id, res.check_id);
+        println!(
+            "execution:   {} (exit_code={:?})",
+            res.execution.status, res.execution.exit_code
+        );
+        println!(
+            "observation: {} ({})",
+            res.observation.outcome, res.observation.reason
+        );
+        println!("assertion:   {}", res.assertion.status);
+        if !res.execution.diagnostic.is_empty() {
+            eprintln!("diagnostic:  {}", res.execution.diagnostic);
+        }
+        if !res.observation.raw_diagnostic.is_empty() {
+            println!("detail:      {}", res.observation.raw_diagnostic);
+        }
+        for cit in &res.citations {
+            println!(
+                "citation:    {} {} {} ({}@{} lines {}-{})",
+                cit.page,
+                cit.section,
+                cit.option,
+                cit.source_tag,
+                &cit.source_commit[..8.min(cit.source_commit.len())],
+                cit.lines.0,
+                cit.lines.1
+            );
+        }
+    }
+
+    let ok = res.execution.status == "completed"
+        && (res.assertion.status == "met"
+            || (res.assertion.status == "not_evaluated" && res.observation.outcome == "valid"));
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+fn cmd_explain(args: &[String]) -> ExitCode {
+    let mut from_result: Option<PathBuf> = None;
+    let mut release: Option<String> = None;
+    let mut impl_name = "OpenSSL".to_string();
+    let mut page = "openssl-verify".to_string();
+    let mut option: Option<String> = None;
+    let mut corpus_dir: Option<String> = None;
+    let mut json_mode = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--from-result" => {
+                i += 1;
+                from_result = args.get(i).map(PathBuf::from);
+            }
+            "--release" => {
+                i += 1;
+                release = args.get(i).cloned();
+            }
+            "--impl" => {
+                i += 1;
+                if let Some(im) = args.get(i) {
+                    impl_name = im.clone();
+                }
+            }
+            "--page" => {
+                i += 1;
+                if let Some(p) = args.get(i) {
+                    page = p.clone();
+                }
+            }
+            "--option" => {
+                i += 1;
+                option = args.get(i).cloned();
+            }
+            "--corpus" => {
+                i += 1;
+                corpus_dir = args.get(i).cloned();
+            }
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("ciphertls-core explain: unknown flag '{other}'");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let corpus_root = resolve_corpus_dir(corpus_dir);
+    let res = if let Some(path) = from_result {
+        let raw = match fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("ciphertls-core explain: read {}: {e}", path.display());
+                return ExitCode::from(2);
+            }
+        };
+        explain_from_check_result_json(&raw, &corpus_root, option.as_deref())
+    } else if let (Some(rel), Some(opt)) = (release, option) {
+        explain_option_for_release(&corpus_root, &impl_name, &rel, &page, &opt)
+    } else {
+        eprintln!(
+            "ciphertls-core explain: specify --from-result <file.json> or --release <ver> --option <flag>"
+        );
+        return ExitCode::from(2);
+    };
+
+    if json_mode {
+        println!("{}", res.to_json_value().to_canonical_string());
+    } else if res.supported {
+        if let Some(cit) = &res.citation {
+            println!(
+                "{} {} ({}) · {} · {} {} [lines {}-{}]",
+                res.implementation,
+                res.version,
+                res.context_source,
+                cit.page,
+                cit.section,
+                cit.option,
+                cit.lines.0,
+                cit.lines.1
+            );
+            println!("{}", cit.text);
+        }
+    } else {
+        eprintln!("unsupported: {}", res.error);
+    }
+
+    if res.supported {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }

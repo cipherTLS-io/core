@@ -36,13 +36,13 @@ pub fn collect_openssl_env_override_names() -> Vec<String> {
     names
 }
 
-struct BoundedOutput {
-    exit_code: i32,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
-    timed_out: bool,
-    stdout_truncated: bool,
-    stderr_truncated: bool,
+pub(crate) struct BoundedOutput {
+    pub(crate) exit_code: i32,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
+    pub(crate) timed_out: bool,
+    pub(crate) stdout_truncated: bool,
+    pub(crate) stderr_truncated: bool,
 }
 
 fn read_bounded<R: Read>(mut reader: R, limit: usize) -> (Vec<u8>, bool) {
@@ -70,7 +70,7 @@ fn read_bounded<R: Read>(mut reader: R, limit: usize) -> (Vec<u8>, bool) {
 }
 
 /// Spawn a binary directly with argv (no shell), scrubbed environment, bounded output, and timeout.
-fn run_bounded_argv(
+pub(crate) fn run_bounded_argv(
     binary: &Path,
     args: &[&str],
     limits: &Limits,
@@ -301,17 +301,20 @@ pub fn probe_binary(binary_path: &Path, store: &ReferenceStore, limits: &Limits)
 }
 
 #[derive(Debug, Clone)]
-struct InputCheck {
-    sha256: String,
+pub(crate) struct InputCheck {
+    pub(crate) sha256: String,
 }
 
 #[derive(Debug, Clone)]
-struct InputError {
-    kind: &'static str,
-    diagnostic: String,
+pub(crate) struct InputError {
+    pub(crate) kind: &'static str,
+    pub(crate) diagnostic: String,
 }
 
-fn precheck_cert_input(cert_path: &Path, limits: &Limits) -> Result<InputCheck, InputError> {
+pub(crate) fn precheck_cert_input(
+    cert_path: &Path,
+    limits: &Limits,
+) -> Result<InputCheck, InputError> {
     let meta = fs::metadata(cert_path).map_err(|e| {
         let kind = if e.kind() == std::io::ErrorKind::NotFound {
             "missing_input"
@@ -476,7 +479,7 @@ fn days_in_month(year: u32, month: u32) -> u32 {
 }
 
 /// Sanitize OpenSSL stderr so no PEM base64 lines or private-key bytes can ever appear in diagnostics.
-fn sanitize_stderr(stderr_bytes: &[u8]) -> String {
+pub(crate) fn sanitize_stderr(stderr_bytes: &[u8]) -> String {
     let raw = String::from_utf8_lossy(stderr_bytes);
     let mut kept = Vec::new();
     for line in raw.lines().take(6) {

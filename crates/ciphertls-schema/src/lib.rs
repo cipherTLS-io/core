@@ -18,16 +18,26 @@ pub const SCHEMA_REFERENCE_REFRESH: &str = "reference-refresh/v1";
 pub const SCHEMA_COMPANION_PLAN: &str = "companion-plan/v1";
 pub const SCHEMA_COMPANION_RESULT: &str = "companion-result/v1";
 pub const SCHEMA_DRIFT_REPORT: &str = "drift-report/v1";
+pub const SCHEMA_HOST_STACK: &str = "host-stack/v1";
+pub const SCHEMA_CORPUS_INDEX: &str = "corpus-index/v1";
+pub const SCHEMA_CORPUS_DIFF: &str = "corpus-diff/v1";
+pub const SCHEMA_CHECK_RESULT: &str = "check-result/v1";
+pub const SCHEMA_EXPLAIN_RESULT: &str = "explain-result/v1";
 
 pub const SUPPORTED_SCHEMAS: &[&str] = &[
     SCHEMA_VERSION,
     SCHEMA_HOST_PROBE,
+    SCHEMA_HOST_STACK,
     SCHEMA_REFERENCE_PACK,
     SCHEMA_REFERENCE_LOOKUP,
     SCHEMA_REFERENCE_REFRESH,
     SCHEMA_COMPANION_PLAN,
     SCHEMA_COMPANION_RESULT,
     SCHEMA_DRIFT_REPORT,
+    SCHEMA_CORPUS_INDEX,
+    SCHEMA_CORPUS_DIFF,
+    SCHEMA_CHECK_RESULT,
+    SCHEMA_EXPLAIN_RESULT,
 ];
 
 /// Frozen M6 resource limits (`docs/findings-m6.md`, `spec/companion-result-v1.md`).

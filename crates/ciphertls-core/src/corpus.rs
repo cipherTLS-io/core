@@ -523,6 +523,95 @@ pub fn diff_corpus_page(
     })
 }
 
+/// Resolved citation entry from a pinned corpus snapshot (`corpus/<release>/doc/man1/`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorpusCitation {
+    pub page: String,
+    pub section: String,
+    pub option: String,
+    pub release: String,
+    pub source_tag: String,
+    pub source_commit: String,
+    pub canonical_sha256: String,
+    pub lines: (usize, usize),
+    pub text: String,
+}
+
+impl CorpusCitation {
+    pub fn to_json_value(&self) -> JsonValue {
+        let mut m = BTreeMap::new();
+        m.insert("page".to_string(), JsonValue::String(self.page.clone()));
+        m.insert(
+            "section".to_string(),
+            JsonValue::String(self.section.clone()),
+        );
+        m.insert("option".to_string(), JsonValue::String(self.option.clone()));
+        m.insert(
+            "release".to_string(),
+            JsonValue::String(self.release.clone()),
+        );
+        m.insert(
+            "source_tag".to_string(),
+            JsonValue::String(self.source_tag.clone()),
+        );
+        m.insert(
+            "source_commit".to_string(),
+            JsonValue::String(self.source_commit.clone()),
+        );
+        m.insert(
+            "canonical_sha256".to_string(),
+            JsonValue::String(self.canonical_sha256.clone()),
+        );
+        m.insert(
+            "lines".to_string(),
+            JsonValue::Array(vec![
+                JsonValue::Int(self.lines.0 as i64),
+                JsonValue::Int(self.lines.1 as i64),
+            ]),
+        );
+        m.insert("text".to_string(), JsonValue::String(self.text.clone()));
+        JsonValue::Object(m)
+    }
+}
+
+/// Look up a single option citation from `corpus/<release>/doc/man1/<page>.pod.in`.
+pub fn lookup_corpus_option(
+    corpus_root: &Path,
+    release: &str,
+    page: &str,
+    option: &str,
+) -> Result<CorpusCitation, String> {
+    let page_norm = normalize_page_name(page);
+    let ver_dir = corpus_root.join(release);
+    let src = read_corpus_source(&ver_dir)?;
+    let pod_file = find_pod_file(&ver_dir, &page_norm)?;
+    let bytes = fs::read(&pod_file).map_err(|e| format!("read {}: {e}", pod_file.display()))?;
+    let idx = index_pod_page(&page_norm, &pod_file.to_string_lossy(), &bytes)?;
+    let map = dedup_options(&idx.options);
+    let target = if option.starts_with('-') {
+        option.to_string()
+    } else {
+        format!("-{option}")
+    };
+    let Some(opt) = map.get(&target) else {
+        return Err(format!(
+            "option '{target}' not found in {page_norm} ({})",
+            src.tag
+        ));
+    };
+    Ok(CorpusCitation {
+        page: page_norm,
+        section: opt.section.clone(),
+        option: opt.name.clone(),
+        release: release.to_string(),
+        source_tag: src.tag,
+        source_commit: src.commit,
+        canonical_sha256: opt.canonical_sha256.clone(),
+        lines: (opt.start_line, opt.end_line),
+        text: opt.text.clone(),
+    })
+}
+
 fn find_pod_file(version_dir: &Path, page_norm: &str) -> Result<PathBuf, String> {
     for ext in ["pod.in", "pod"] {
         let cand = version_dir
