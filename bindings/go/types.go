@@ -20,6 +20,8 @@ const (
 	SchemaNLEval           = "nl-eval/v1"
 	SchemaHostStack        = "host-stack/v1"
 	SchemaCorpusDiff       = "corpus-diff/v1"
+	SchemaCheckResult      = "check-result/v1"
+	SchemaExplainResult    = "explain-result/v1"
 )
 
 // Limits records the frozen M6 execution and fetch bounds.
@@ -314,6 +316,115 @@ func DecodeCompanionResult(raw []byte) (*CompanionResult, error) {
 	var out CompanionResult
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("ciphertls: decode companion-result/v1: %w", err)
+	}
+	return &out, nil
+}
+
+// CheckExecution separates process/precheck/container status from certificate verification verdicts.
+type CheckExecution struct {
+	Status     string `json:"status"`
+	ExitCode   *int   `json:"exit_code"`
+	ErrorKind  string `json:"error_kind"`
+	Diagnostic string `json:"diagnostic"`
+}
+
+// CheckObservation holds the normalized certificate verification outcome and raw diagnostic.
+type CheckObservation struct {
+	Outcome         string `json:"outcome"`
+	Reason          string `json:"reason"`
+	RawDiagnostic   string `json:"raw_diagnostic"`
+	VerifiedSubject string `json:"verified_subject"`
+}
+
+// CheckAssertion evaluates an observation against an explicit expected outcome/reason.
+type CheckAssertion struct {
+	Status          string `json:"status"`
+	ExpectedOutcome string `json:"expected_outcome"`
+	ExpectedReason  string `json:"expected_reason"`
+}
+
+// TrustInputs records explicit CA/untrusted arguments and default-store isolation.
+type TrustInputs struct {
+	CAFile            string `json:"ca_file"`
+	Untrusted         string `json:"untrusted"`
+	DefaultCADisabled bool   `json:"default_ca_disabled"`
+}
+
+// CheckProvenance binds execution context, hashes, and argv without private-key bytes.
+type CheckProvenance struct {
+	RuleID        string            `json:"rule_id"`
+	CheckID       string            `json:"check_id"`
+	ExecutionMode string            `json:"execution_mode"`
+	Impl          string            `json:"implementation"`
+	Version       string            `json:"version"`
+	ReleaseSeries string            `json:"release_series"`
+	BinaryPath    string            `json:"binary_path"`
+	BinarySHA256  string            `json:"binary_sha256"`
+	ImageRef      string            `json:"image_ref"`
+	ImageDigest   string            `json:"image_digest"`
+	Argv          []string          `json:"argv"`
+	InputHashes   map[string]string `json:"input_hashes"`
+	TrustInputs   TrustInputs       `json:"trust_inputs"`
+	EnvOverrides  []string          `json:"env_overrides"`
+}
+
+// CorpusCitation ties an explanation or check finding to an immutable manual snapshot.
+type CorpusCitation struct {
+	Page            string `json:"page"`
+	Section         string `json:"section"`
+	Option          string `json:"option"`
+	Release         string `json:"release"`
+	SourceTag       string `json:"source_tag"`
+	SourceCommit    string `json:"source_commit"`
+	CanonicalSHA256 string `json:"canonical_sha256"`
+	Lines           []int  `json:"lines"`
+	Text            string `json:"text"`
+}
+
+// CheckResult is the `check-result/v1` contract (`docs/design/evidence-contract.md`).
+type CheckResult struct {
+	Schema      string           `json:"schema"`
+	RuleID      string           `json:"rule_id"`
+	CheckID     string           `json:"check_id"`
+	Execution   CheckExecution   `json:"execution"`
+	Observation CheckObservation `json:"observation"`
+	Assertion   CheckAssertion   `json:"assertion"`
+	Provenance  CheckProvenance  `json:"provenance"`
+	Citations   []CorpusCitation `json:"citations"`
+}
+
+// ExplainResult is returned by `ciphertls-core explain ... --json` (`M0.3`).
+type ExplainResult struct {
+	Schema        string          `json:"schema"`
+	Supported     bool            `json:"supported"`
+	ContextSource string          `json:"context_source"`
+	Impl          string          `json:"implementation"`
+	Version       string          `json:"version"`
+	Release       string          `json:"release"`
+	Citation      *CorpusCitation `json:"citation"`
+	Error         string          `json:"error"`
+}
+
+// ChainCheckRequest configures `Client.CheckChain`.
+type ChainCheckRequest struct {
+	Binary        string
+	Image         string
+	RootPath      string
+	UntrustedPath string
+	LeafPath      string
+	ExpectOutcome string
+	ExpectReason  string
+	CorpusDir     string
+}
+
+// DecodeCheckResult decodes raw JSON into a CheckResult, rejecting unsupported schemas fail-closed.
+func DecodeCheckResult(raw []byte) (*CheckResult, error) {
+	if err := ValidateSchema(raw, SchemaCheckResult); err != nil {
+		return nil, err
+	}
+	var out CheckResult
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("ciphertls: decode check-result/v1: %w", err)
 	}
 	return &out, nil
 }

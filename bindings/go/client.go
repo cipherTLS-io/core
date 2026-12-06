@@ -345,3 +345,70 @@ func (c *Client) CorpusDiff(ctx context.Context, fromVer, toVer, page, corpusDir
 	}
 	return &out, nil
 }
+
+// CheckChain runs `correctness/chain` (`openssl verify`) through core and returns `check-result/v1`.
+func (c *Client) CheckChain(ctx context.Context, req ChainCheckRequest) (*CheckResult, []byte, error) {
+	args := []string{"check", "chain", "--root", req.RootPath, "--leaf", req.LeafPath}
+	if req.UntrustedPath != "" {
+		args = append(args, "--untrusted", req.UntrustedPath)
+	}
+	if req.Binary != "" {
+		args = append(args, "--binary", req.Binary)
+	}
+	if req.Image != "" {
+		args = append(args, "--image", req.Image)
+	}
+	if req.ExpectOutcome != "" {
+		args = append(args, "--expect-outcome", req.ExpectOutcome)
+	}
+	if req.ExpectReason != "" {
+		args = append(args, "--expect-reason", req.ExpectReason)
+	}
+	if req.CorpusDir != "" {
+		args = append(args, "--corpus", req.CorpusDir)
+	}
+	args = append(args, "--json")
+	var out CheckResult
+	raw, err := c.runJSON(ctx, args, SchemaCheckResult, true, &out)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &out, raw, nil
+}
+
+// ExplainOption resolves a release-pinned manual option explanation from the corpus.
+func (c *Client) ExplainOption(ctx context.Context, impl, release, page, option, corpusDir string) (*ExplainResult, error) {
+	args := []string{"explain", "--release", release, "--option", option}
+	if impl != "" {
+		args = append(args, "--impl", impl)
+	}
+	if page != "" {
+		args = append(args, "--page", page)
+	}
+	if corpusDir != "" {
+		args = append(args, "--corpus", corpusDir)
+	}
+	args = append(args, "--json")
+	var out ExplainResult
+	if _, err := c.runJSON(ctx, args, SchemaExplainResult, true, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ExplainFromResult explains a finding pinned to a recorded `check-result/v1` JSON file's execution release.
+func (c *Client) ExplainFromResult(ctx context.Context, resultPath, option, corpusDir string) (*ExplainResult, error) {
+	args := []string{"explain", "--from-result", resultPath}
+	if option != "" {
+		args = append(args, "--option", option)
+	}
+	if corpusDir != "" {
+		args = append(args, "--corpus", corpusDir)
+	}
+	args = append(args, "--json")
+	var out ExplainResult
+	if _, err := c.runJSON(ctx, args, SchemaExplainResult, true, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

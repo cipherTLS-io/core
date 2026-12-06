@@ -2,11 +2,19 @@ package ciphertls_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	ciphertls "github.com/ciphertls-io/core/bindings/go"
 )
@@ -569,5 +577,261 @@ func TestM0_CorpusDiff35vs41(t *testing.T) {
 	}
 	if verifyDiff.Page != "openssl-verify" {
 		t.Fatalf("unexpected page: %q", verifyDiff.Page)
+	}
+}
+
+type chainFixture struct {
+	rootPath string
+	intPath  string
+	leafPath string
+	keyPath  string
+}
+
+func makeChainFixture(t *testing.T) chainFixture {
+	t.Helper()
+	dir := t.TempDir()
+	now := time.Now().UTC()
+
+	rootKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate root key: %v", err)
+	}
+	rootTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "CipherTLS Test Root CA"},
+		NotBefore:             now.Add(-1 * time.Hour),
+		NotAfter:              now.Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	rootDER, err := x509.CreateCertificate(rand.Reader, rootTmpl, rootTmpl, &rootKey.PublicKey, rootKey)
+	if err != nil {
+		t.Fatalf("create root cert: %v", err)
+	}
+	rootCert, err := x509.ParseCertificate(rootDER)
+	if err != nil {
+		t.Fatalf("parse root cert: %v", err)
+	}
+
+	intKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate int key: %v", err)
+	}
+	intTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(2),
+		Subject:               pkix.Name{CommonName: "CipherTLS Test Intermediate CA"},
+		NotBefore:             now.Add(-1 * time.Hour),
+		NotAfter:              now.Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	intDER, err := x509.CreateCertificate(rand.Reader, intTmpl, rootCert, &intKey.PublicKey, rootKey)
+	if err != nil {
+		t.Fatalf("create int cert: %v", err)
+	}
+	intCert, err := x509.ParseCertificate(intDER)
+	if err != nil {
+		t.Fatalf("parse int cert: %v", err)
+	}
+
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate leaf key: %v", err)
+	}
+	leafTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(3),
+		Subject:               pkix.Name{CommonName: "leaf.ciphertls.test"},
+		DNSNames:              []string{"leaf.ciphertls.test"},
+		NotBefore:             now.Add(-1 * time.Hour),
+		NotAfter:              now.Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  false,
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, intCert, &leafKey.PublicKey, intKey)
+	if err != nil {
+		t.Fatalf("create leaf cert: %v", err)
+	}
+
+	writePEM := func(name, blockType string, der []byte) string {
+		p := filepath.Join(dir, name)
+		b := pem.EncodeToMemory(&pem.Block{Type: blockType, Bytes: der})
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+		return p
+	}
+
+	keyPath := filepath.Join(dir, "leaf.key")
+	if err := os.WriteFile(keyPath, []byte("-----BEGIN PRIVATE KEY-----\nSECRETCHAINKEYMARKER9876543210\n-----END PRIVATE KEY-----\n"), 0o600); err != nil {
+		t.Fatalf("write key: %v", err)
+	}
+
+	return chainFixture{
+		rootPath: writePEM("root.pem", "CERTIFICATE", rootDER),
+		intPath:  writePEM("int.pem", "CERTIFICATE", intDER),
+		leafPath: writePEM("leaf.pem", "CERTIFICATE", leafDER),
+		keyPath:  keyPath,
+	}
+}
+
+// M0.3 real openssl verify chain checks, negative assertions, error invariants, schema fail-closed,
+// and host-mismatch explanation pinning (`docs/design/evidence-contract.md`).
+func TestM0_ChainVerificationAndAssertions(t *testing.T) {
+	osslBin := requireOpenSSL410(t)
+	client := newTestClient(t)
+	ctx := context.Background()
+	corpusDir := filepath.Join("..", "..", "corpus")
+	fx := makeChainFixture(t)
+
+	// 1. Complete chain verifies using only explicit trusted root + supplied intermediate.
+	okRes, okRaw, err := client.CheckChain(ctx, ciphertls.ChainCheckRequest{
+		Binary:        osslBin,
+		RootPath:      fx.rootPath,
+		UntrustedPath: fx.intPath,
+		LeafPath:      fx.leafPath,
+		ExpectOutcome: "valid",
+		CorpusDir:     corpusDir,
+	})
+	if err != nil {
+		t.Fatalf("CheckChain complete: %v", err)
+	}
+	if _, err := ciphertls.DecodeCheckResult(okRaw); err != nil {
+		t.Fatalf("DecodeCheckResult: %v", err)
+	}
+	if okRes.Execution.Status != "completed" || okRes.Execution.ExitCode == nil || *okRes.Execution.ExitCode != 0 {
+		t.Fatalf("expected completed exit 0, got %+v", okRes.Execution)
+	}
+	if okRes.Observation.Outcome != "valid" || okRes.Observation.Reason != "ok" {
+		t.Fatalf("expected valid/ok observation, got %+v", okRes.Observation)
+	}
+	if okRes.Assertion.Status != "met" {
+		t.Fatalf("expected assertion met, got %+v", okRes.Assertion)
+	}
+	if !okRes.Provenance.TrustInputs.DefaultCADisabled || okRes.Provenance.InputHashes["root"] == "" || okRes.Provenance.InputHashes["untrusted"] == "" {
+		t.Fatalf("incomplete provenance: %+v", okRes.Provenance)
+	}
+
+	// 2. Omitted intermediate yields unable_to_get_local_issuer and satisfies negative assertion.
+	omitRes, _, err := client.CheckChain(ctx, ciphertls.ChainCheckRequest{
+		Binary:        osslBin,
+		RootPath:      fx.rootPath,
+		LeafPath:      fx.leafPath,
+		ExpectOutcome: "invalid",
+		ExpectReason:  "unable_to_get_local_issuer",
+		CorpusDir:     corpusDir,
+	})
+	if err != nil {
+		t.Fatalf("CheckChain omitted intermediate: %v", err)
+	}
+	if omitRes.Execution.Status != "completed" || omitRes.Execution.ExitCode == nil || *omitRes.Execution.ExitCode == 0 {
+		t.Fatalf("expected completed nonzero exit, got %+v", omitRes.Execution)
+	}
+	if omitRes.Observation.Outcome != "invalid" || omitRes.Observation.Reason != "unable_to_get_local_issuer" {
+		t.Fatalf("expected invalid/unable_to_get_local_issuer, got %+v", omitRes.Observation)
+	}
+	if omitRes.Assertion.Status != "met" {
+		t.Fatalf("expected negative assertion met, got %+v", omitRes.Assertion)
+	}
+	foundUntrustedCitation := false
+	for _, cit := range omitRes.Citations {
+		if cit.Page == "openssl-verify" && cit.Section == "OPTIONS" && cit.Option == "-untrusted" {
+			foundUntrustedCitation = true
+			break
+		}
+	}
+	if !foundUntrustedCitation {
+		t.Fatalf("expected openssl-verify OPTIONS -untrusted citation, got %+v", omitRes.Citations)
+	}
+
+	// 3. Missing input CANNOT satisfy the negative assertion.
+	missingRes, _, err := client.CheckChain(ctx, ciphertls.ChainCheckRequest{
+		Binary:        osslBin,
+		RootPath:      fx.rootPath,
+		LeafPath:      filepath.Join(t.TempDir(), "does-not-exist.pem"),
+		ExpectOutcome: "invalid",
+		ExpectReason:  "unable_to_get_local_issuer",
+		CorpusDir:     corpusDir,
+	})
+	if err != nil {
+		t.Fatalf("CheckChain missing input: %v", err)
+	}
+	if missingRes.Execution.Status != "error" || missingRes.Execution.ExitCode != nil || missingRes.Assertion.Status != "not_evaluated" {
+		t.Fatalf("missing input must not satisfy negative assertion: %+v", missingRes)
+	}
+
+	// 4. Private key rejected with zero secret bytes leaked and assertion not_evaluated.
+	keyRes, keyRaw, err := client.CheckChain(ctx, ciphertls.ChainCheckRequest{
+		Binary:        osslBin,
+		RootPath:      fx.rootPath,
+		LeafPath:      fx.keyPath,
+		ExpectOutcome: "invalid",
+		ExpectReason:  "unable_to_get_local_issuer",
+		CorpusDir:     corpusDir,
+	})
+	if err != nil {
+		t.Fatalf("CheckChain private key: %v", err)
+	}
+	if keyRes.Execution.Status != "error" || keyRes.Execution.ErrorKind != "private_key_rejected" || keyRes.Assertion.Status != "not_evaluated" {
+		t.Fatalf("unexpected private key result: %+v", keyRes)
+	}
+	if strings.Contains(string(keyRaw), "SECRETCHAINKEYMARKER9876543210") {
+		t.Fatalf("private key bytes leaked into check-result JSON")
+	}
+
+	// 5. Container runtime/image failure CANNOT satisfy the negative assertion.
+	ctrRes, _, err := client.CheckChain(ctx, ciphertls.ChainCheckRequest{
+		Image:         "ciphertls-nonexistent-image:0.0.0",
+		RootPath:      fx.rootPath,
+		LeafPath:      fx.leafPath,
+		ExpectOutcome: "invalid",
+		ExpectReason:  "unable_to_get_local_issuer",
+		CorpusDir:     corpusDir,
+	})
+	if err != nil {
+		t.Fatalf("CheckChain container failure: %v", err)
+	}
+	if ctrRes.Execution.Status != "error" || ctrRes.Observation.Outcome != "unknown" || ctrRes.Assertion.Status != "not_evaluated" {
+		t.Fatalf("container failure must not satisfy negative assertion: %+v", ctrRes)
+	}
+
+	// 6. Non-OpenSSL host binary (LibreSSL) fails closed without substitution.
+	if _, err := os.Stat(appleLibreSSL); err == nil {
+		libreRes, _, err := client.CheckChain(ctx, ciphertls.ChainCheckRequest{
+			Binary:        appleLibreSSL,
+			RootPath:      fx.rootPath,
+			LeafPath:      fx.leafPath,
+			ExpectOutcome: "invalid",
+			ExpectReason:  "unable_to_get_local_issuer",
+			CorpusDir:     corpusDir,
+		})
+		if err != nil {
+			t.Fatalf("CheckChain LibreSSL: %v", err)
+		}
+		if libreRes.Execution.Status != "not_run" || libreRes.Execution.ErrorKind != "unsupported_build" || libreRes.Assertion.Status != "not_evaluated" {
+			t.Fatalf("expected LibreSSL not_run/unsupported_build, got %+v", libreRes)
+		}
+	}
+
+	// 7. Fail-closed schema version check rejects unknown check-result/v99.
+	if _, err := ciphertls.DecodeCheckResult([]byte(`{"schema":"check-result/v99"}`)); err == nil {
+		t.Fatalf("expected DecodeCheckResult to reject check-result/v99")
+	}
+
+	// 8. Explanation stays tied to a recorded OpenSSL 3.5.9 result even when host runs 4.1.x.
+	res35Path := filepath.Join(t.TempDir(), "result-35.json")
+	res35JSON := `{"schema":"check-result/v1","rule_id":"correctness/chain","check_id":"omitted-intermediate","provenance":{"implementation":"OpenSSL","version":"3.5.9","release_series":"3.5"},"citations":[]}`
+	if err := os.WriteFile(res35Path, []byte(res35JSON), 0o600); err != nil {
+		t.Fatalf("write res35: %v", err)
+	}
+	exp, err := client.ExplainFromResult(ctx, res35Path, "-untrusted", corpusDir)
+	if err != nil {
+		t.Fatalf("ExplainFromResult: %v", err)
+	}
+	if !exp.Supported || exp.Release != "3.5" || exp.Citation == nil || exp.Citation.SourceTag != "openssl-3.5.9" {
+		t.Fatalf("expected 3.5.9 explanation pinned to result, got %+v", exp)
 	}
 }
