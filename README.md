@@ -1,21 +1,21 @@
 <!-- markframe:start -->
 <p align="center">
-  <img src="./brand/readme/hero.svg" width="100%" alt="Header"/>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/hero.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/hero-light.svg"/><img src="./brand/readme/hero.svg" width="100%" alt="CipherTLS Core -- Exact binary truth. Typed OpenSSL bridge."/></picture>
 </p>
 
 <p align="center">
-  <a href="docs/user/README.md"><img src="./brand/readme/nav-quickstart.svg" alt="Quickstart"/></a>&nbsp;
-  <a href="docs/design/companion.md"><img src="./brand/readme/nav-companion-design.svg" alt="Companion Design"/></a>&nbsp;
-  <a href="docs/findings-m6.md"><img src="./brand/readme/nav-m6-0-findings.svg" alt="M6.0 Findings"/></a>&nbsp;
-  <a href="docs/PHASES.md"><img src="./brand/readme/nav-phases.svg" alt="Phases"/></a>
+  <a href="docs/user/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-quickstart.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-quickstart-light.svg"/><img src="./brand/readme/nav-quickstart.svg" alt="Quickstart"/></picture></a>&nbsp;
+  <a href="docs/design/companion.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-companion-design.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-companion-design-light.svg"/><img src="./brand/readme/nav-companion-design.svg" alt="Companion Design"/></picture></a>&nbsp;
+  <a href="docs/findings-m6.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-m6-0-findings.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-m6-0-findings-light.svg"/><img src="./brand/readme/nav-m6-0-findings.svg" alt="M6.0 Findings"/></picture></a>&nbsp;
+  <a href="docs/PHASES.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-phases.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-phases-light.svg"/><img src="./brand/readme/nav-phases.svg" alt="Phases"/></picture></a>
 </p>
 
 <p align="center">
-  <a href="docs/design/companion.md"><img src="./brand/readme/card-companion-architecture.svg" width="48.8%" alt="Companion Architecture"/></a>&nbsp;
-  <a href="docs/findings-m6.md"><img src="./brand/readme/card-m6-0-spike-findings.svg" width="48.8%" alt="M6.0 Spike Findings"/></a>
+  <a href="docs/design/companion.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-companion-architecture.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-companion-architecture-light.svg"/><img src="./brand/readme/card-companion-architecture.svg" width="48.8%" alt="Companion Architecture"/></picture></a>&nbsp;
+  <a href="docs/findings-m6.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-m6-0-spike-findings.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-m6-0-spike-findings-light.svg"/><img src="./brand/readme/card-m6-0-spike-findings.svg" width="48.8%" alt="M6.0 Spike Findings"/></picture></a>
   <br/>
-  <a href="docs/PRD.md"><img src="./brand/readme/card-program-map-prd.svg" width="48.8%" alt="Program Map &amp; PRD"/></a>&nbsp;
-  <a href="docs/PHASES.md"><img src="./brand/readme/card-phases-limitations.svg" width="48.8%" alt="Phases &amp; Limitations"/></a>
+  <a href="docs/PRD.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-program-map-prd.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-program-map-prd-light.svg"/><img src="./brand/readme/card-program-map-prd.svg" width="48.8%" alt="Program Map &amp; PRD"/></picture></a>&nbsp;
+  <a href="docs/PHASES.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-phases-limitations.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-phases-limitations-light.svg"/><img src="./brand/readme/card-phases-limitations.svg" width="48.8%" alt="Phases &amp; Limitations"/></picture></a>
 </p>
 
 ---
@@ -23,8 +23,10 @@
 
 # ciphertls-io/core
 
-**Availability: `M6` implemented and verified (`2026-12-05`, OpenSSL `4.1.0` & `4.1.1`); `M7` and
-`M0`–`M2` remain pending.** No public binary release is published yet. Start with the
+**Availability: `M6` and optional `M7` implemented and verified (`2026-12-05`, OpenSSL `4.1.0` &
+`4.1.1`); `M0` is active (`M0.0`, `M0.2`, `M0.4` done; `M0.1`/`M0.3` Docker container builds and
+`M0.5` gate pending) and `M1`–`M2` remain pending skeletons.** No prebuilt binary release is
+published yet (tagged `v0.1.0` source / Go SDK). Start with the
 [quickstart](docs/user/README.md), [limitations](docs/user/limitations.md),
 [M6.0 findings](docs/findings-m6.md), [wire spec](spec/companion-result-v1.md), and
 [design](docs/DESIGN.md).
@@ -62,23 +64,37 @@ Maintainer: `veronaimars`. License: Apache-2.0.
 selective drift detection, and a typed `companion-result/v1` contract that separates execution
 errors, observations, and cryptographic assertions.
 
+<!-- markframe:block:core-guardrail-flow:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/diagram-core-guardrail-flow.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/diagram-core-guardrail-flow-light.svg"/><img src="./brand/readme/diagram-core-guardrail-flow.svg" width="100%" alt="DETERMINISTIC GUARDRAIL PIPELINE -- HOST PROBE → PACK STORE → TYPED BRIDGE → RESULT V1"/></picture>
+</p>
+<!-- markframe:block:core-guardrail-flow:end -->
+
+<!-- markframe:block:core-trust-callout:start -->
+<p align="center">
+  <a href="spec/companion-result-v1.md">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/callout-core-trust-callout.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/callout-core-trust-callout-light.svg"/><img src="./brand/readme/callout-core-trust-callout.svg" width="100%" alt="CONTRACT · COMPANION-RESULT/V1: Execution exit 0 is an observation — never cryptographic trust"/></picture>
+  </a>
+</p>
+<!-- markframe:block:core-trust-callout:end -->
+
 ## A look (`M6` — captured output on macOS arm64, OpenSSL 4.1.1, `2026-12-05`)
 
-```text
-$ ciphertls-core doc --binary /opt/homebrew/bin/openssl x509 -enddate
-source:   openssl-4.1.1@e6d19b7e (openssl-x509)
-section:  openssl-x509:-enddate (sha256: 37a73615eb77f87df23c4b49e24cfea8bf29451cbd7ba4675b3c9c53ae9ae461)
-checked:  2026-12-05T14:48:00Z (offline=true)
+<!-- markframe:block:core-captured-cli:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/code-core-captured-cli.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/code-core-captured-cli-light.svg"/><img src="./brand/readme/code-core-captured-cli.svg" width="100%" alt="SESSION 1 — ABRIDGED CAPTURED M6 OUTPUT (ADD --JSON FOR CANONICAL WIRE CONTRACT)"/></picture>
+</p>
 
-=item B<-enddate>
+<details>
+<summary>Copy runnable commands</summary>
 
-Prints out the expiry date of the certificate, that is the notAfter date.
-
-$ ciphertls-core task run certificate.expiry --binary /opt/homebrew/bin/openssl --cert leaf.pem
-status:   completed (exit 0)
-observed: notAfter=Dec 31 23:59:59 2027 GMT (2027-12-31T23:59:59Z)
-verdict:  none (expiry observation only; not trust, hostname, or revocation validation)
+```bash
+ciphertls-core doc --binary /opt/homebrew/bin/openssl x509 -enddate
+ciphertls-core task run certificate.expiry --binary /opt/homebrew/bin/openssl --cert leaf.pem
 ```
+
+</details>
+<!-- markframe:block:core-captured-cli:end -->
 
 Add `--json` to any subcommand for canonical `spec/companion-result-v1.md` output.
 
@@ -90,8 +106,16 @@ and [docs/PHASES.md](docs/PHASES.md).
 
 ## Status & Layout
 
-`M6` (`M6.0`–`M6.4`) ✅ verified (`sh hack/ci.sh` and `python3 -B hack/acceptance.py --phase M6`);
-`M7` and `M0`–`M2` remain pending skeletons. Delivery state lives in
+<!-- markframe:block:core-phase-matrix:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/table-core-phase-matrix.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/table-core-phase-matrix-light.svg"/><img src="./brand/readme/table-core-phase-matrix.svg" width="100%" alt="TABLE 1 — VERIFIED DELIVERY PHASES · BACKED BY HACK/ACCEPTANCE/PHASES.JSON"/></picture>
+</p>
+<!-- markframe:block:core-phase-matrix:end -->
+
+`M6` (`M6.0`–`M6.4`) and optional `M7` (`M7.0`–`M7.2`) ✅ verified (`sh hack/ci.sh`,
+`python3 -B hack/acceptance.py --phase M6`, `--phase M7`); `M0` is active (`M0.0`, `M0.2`, `M0.4`
+done; `M0.1`/`M0.3` Docker builds and `M0.5` gate pending) and `M1`–`M2` remain pending skeletons.
+Delivery state lives in
 [docs/PHASES.md](docs/PHASES.md), proven by [hack/acceptance/phases.json](hack/acceptance/phases.json).
 Program PRD: [docs/PRD.md](docs/PRD.md).
 

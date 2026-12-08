@@ -17,11 +17,29 @@
     "amber": "#fbe08c",
     "coral": "#e87966"
   },
+  "light_palette": "warm-paper",
+  "light_palette_overrides": {
+    "bg": "#faf8f5",
+    "card": "#ffffff",
+    "subcard": "#f3f0eb",
+    "chip": "#ece7df",
+    "border": "#dcd5ca",
+    "border_light": "#c5bdb0",
+    "fg": "#1a1638",
+    "muted": "#4b4668",
+    "dim": "#6e698a",
+    "cyan": "#9a6008",
+    "blue": "#4338ca",
+    "violet": "#6d28d9",
+    "teal": "#0f766e",
+    "amber": "#b45309",
+    "coral": "#c2410c"
+  },
   "attribution": false,
   "divider": true,
   "hero": {
     "wordmark": "CipherTLS Core",
-    "eyebrow": "GROUND-TRUTH ENGINE  \u00b7  GO",
+    "eyebrow": "GROUND-TRUTH ENGINE  ·  RUST + GO SDK",
     "mark": {
       "svg_file": "../nautilus-animated.svg",
       "preserve_colors": true,
@@ -42,7 +60,7 @@
     ],
     "chips": [
       {
-        "label": "Go Engine",
+        "label": "Rust Core + Go SDK",
         "accent": "cyan"
       },
       {
@@ -50,7 +68,7 @@
         "accent": "blue"
       },
       {
-        "label": "M6.0 Validated",
+        "label": "M6 + M7 Verified",
         "accent": "teal"
       }
     ],
@@ -69,7 +87,7 @@
         "title": "JSON",
         "sub": "typed"
       },
-      "status": "companion-result/v1 \u00b7 offline-ok",
+      "status": "M6 + M7 verified · M0 active",
       "status_accent": "teal",
       "status_pulse": true
     }
@@ -98,7 +116,7 @@
   ],
   "cards": [
     {
-      "eyebrow": "DESIGN  \u00b7  M6 FIRST",
+      "eyebrow": "DESIGN  ·  M6 FIRST",
       "title": "Companion Architecture",
       "accent": "cyan",
       "url": "docs/design/companion.md",
@@ -106,10 +124,10 @@
         "Deterministic grounding before optional NL routing:",
         "immutable manuals, exact binary probe, typed bridge."
       ],
-      "footer": "DR-008  \u00b7  COMPANION-FIRST"
+      "footer": "DR-008  ·  COMPANION-FIRST"
     },
     {
-      "eyebrow": "EVIDENCE  \u00b7  MEASUREMENTS",
+      "eyebrow": "EVIDENCE  ·  MEASUREMENTS",
       "title": "M6.0 Spike Findings",
       "accent": "teal",
       "url": "docs/findings-m6.md",
@@ -117,10 +135,10 @@
         "Measured against OpenSSL 4.1.0 and LibreSSL 3.3.6,",
         "freezing limits and companion-result/v1 output."
       ],
-      "footer": "OFFLINE-OK  \u00b7  REAL BINARIES"
+      "footer": "OFFLINE-OK  ·  REAL BINARIES"
     },
     {
-      "eyebrow": "CONTRACT  \u00b7  BOUNDARIES",
+      "eyebrow": "CONTRACT  ·  BOUNDARIES",
       "title": "Program Map & PRD",
       "accent": "blue",
       "url": "docs/PRD.md",
@@ -128,18 +146,168 @@
         "Clear separation between core, aitls, and workshop;",
         "no UI in core, no duplicated command builders."
       ],
-      "footer": "DOCS/PROGRAM.MD  \u00b7  DOCS/PRD.MD"
+      "footer": "DOCS/PROGRAM.MD  ·  DOCS/PRD.MD"
     },
     {
-      "eyebrow": "DELIVERY  \u00b7  HONEST SCOPE",
+      "eyebrow": "DELIVERY  ·  HONEST SCOPE",
       "title": "Phases & Limitations",
       "accent": "amber",
       "url": "docs/PHASES.md",
       "lines": [
-        "Scaffold + M6.0 validated; acceptance ledger tracks",
-        "every slice and what is deliberately not built yet."
+        "M6 + M7 verified, M0 active; acceptance ledger",
+        "tracks every slice and what is not built yet."
       ],
-      "footer": "SH HACK/CI.SH  \u00b7  LOCAL GATE"
+      "footer": "SH HACK/CI.SH  ·  LOCAL GATE"
     }
-  ]
+  ],
+  "blocks": {
+    "core-guardrail-flow": {
+      "type": "diagram",
+      "variant": "schematic",
+      "title": "DETERMINISTIC GUARDRAIL PIPELINE",
+      "caption": "FIG 1 — EXPLICIT BINARY PROBE TO TYPED COMPANION-RESULT/V1 WIRE OUTPUT",
+      "nodes": [
+        {
+          "title": "HOST PROBE",
+          "sub1": "explicit binary",
+          "sub2": "OpenSSL / LibreSSL",
+          "accent": "cyan",
+          "arrow_label": "BIND"
+        },
+        {
+          "title": "PACK STORE",
+          "sub1": "immutable POD",
+          "sub2": "sha256 + drift",
+          "accent": "blue",
+          "arrow_label": "PLAN"
+        },
+        {
+          "title": "TYPED BRIDGE",
+          "sub1": "shell-free argv",
+          "sub2": "read-only limits",
+          "accent": "violet",
+          "highlight": true,
+          "arrow_label": "EMIT"
+        },
+        {
+          "title": "RESULT V1",
+          "sub1": "observed vs trust",
+          "sub2": "canonical JSON",
+          "accent": "teal"
+        }
+      ],
+      "status": "zero third-party runtime deps · offline-ok · fail-closed",
+      "status_accent": "teal",
+      "status_pulse": true
+    },
+    "core-trust-callout": {
+      "type": "callout",
+      "variant": "notice",
+      "kind": "important",
+      "badge": "CONTRACT · COMPANION-RESULT/V1",
+      "title": "Execution exit 0 is an observation — never cryptographic trust",
+      "lines": "companion-result/v1 separates process errors, observed fields (like notAfter), and cryptographic assertions so callers and LLMs never conflate inspection with validation.",
+      "cta": "WIRE SPEC ↗",
+      "url": "spec/companion-result-v1.md"
+    },
+    "core-captured-cli": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "ciphertls-core · macOS arm64 · OpenSSL 4.1.1",
+      "status": "EXIT 0 · CAPTURED 2026-12-05",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — ABRIDGED CAPTURED M6 OUTPUT (ADD --JSON FOR CANONICAL WIRE CONTRACT)",
+      "copy_fallback": true,
+      "entries": [
+        {
+          "kind": "cmd",
+          "text": "ciphertls-core doc --binary /opt/homebrew/bin/openssl x509 -enddate"
+        },
+        {
+          "kind": "out",
+          "marker": "·",
+          "accent": "cyan",
+          "text": "source:   openssl-4.1.1@e6d19b7e (openssl-x509)"
+        },
+        {
+          "kind": "out",
+          "marker": "·",
+          "accent": "dim",
+          "text": "section:  openssl-x509:-enddate (sha256: 37a73615eb77...ae461)"
+        },
+        {
+          "kind": "out",
+          "marker": "✓",
+          "accent": "teal",
+          "text": "checked:  2026-12-05T14:48:00Z (offline=true)"
+        },
+        {
+          "kind": "out",
+          "text": "=item B<-enddate> — Prints out the expiry date (notAfter)."
+        },
+        {
+          "kind": "sep"
+        },
+        {
+          "kind": "cmd",
+          "text": "ciphertls-core task run certificate.expiry --binary /opt/homebrew/bin/openssl --cert leaf.pem"
+        },
+        {
+          "kind": "out",
+          "marker": "✓",
+          "accent": "teal",
+          "text": "status:   completed (exit 0)"
+        },
+        {
+          "kind": "out",
+          "marker": "·",
+          "accent": "cyan",
+          "text": "observed: notAfter=Dec 31 23:59:59 2027 GMT (2027-12-31T23:59:59Z)"
+        },
+        {
+          "kind": "out",
+          "marker": "!",
+          "accent": "amber",
+          "text": "verdict:  none (expiry observation only; not trust validation)"
+        }
+      ]
+    },
+    "core-phase-matrix": {
+      "type": "table",
+      "variant": "booktabs",
+      "caption": "TABLE 1 — VERIFIED DELIVERY PHASES · BACKED BY HACK/ACCEPTANCE/PHASES.JSON",
+      "columns": [
+        { "label": "Phase", "style": "mono" },
+        { "label": "Scope", "style": "sans" },
+        { "label": "Evidence", "style": "dim" },
+        { "label": "State", "align": "right", "style": "status" }
+      ],
+      "rows": [
+        [
+          "M6",
+          "Immutable packs, drift check, shell-free expiry bridge",
+          "OpenSSL 4.1.0/4.1.1 + LibreSSL",
+          { "text": "PASS", "accent": "teal", "badge": true }
+        ],
+        [
+          "M7",
+          "Optional bounded NL router (ciphertls-nl)",
+          "35/35 exact · 0 false · 9us",
+          { "text": "PASS", "accent": "teal", "badge": true }
+        ],
+        [
+          "M0",
+          "Host probe, 3.5 vs 4.1 diff, chain verify & explain",
+          "M0.0/M0.2/M0.4 done · Docker pending",
+          { "text": "ACTIVE", "accent": "cyan", "badge": true }
+        ],
+        [
+          "M1–M2",
+          "Full nightly corpus (man1/5/7), checks as files, stable Go API",
+          "Pending acceptance skeletons",
+          { "text": "PENDING", "accent": "amber", "badge": true }
+        ]
+      ]
+    }
+  }
 }
