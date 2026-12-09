@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="320" viewBox="0 0 860 320" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="319" rx="10" fill="#faf8f5" stroke="#dcd5ca" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <rect x="0.5" y="0.5" width="819" height="34" rx="6" fill="#f3f0eb" stroke="#dcd5ca"/>
+    <text x="14" y="21" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">$</text>
+    <text x="28" y="21" fill="#4b4668" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="0.8">CIPHERTLS-CORE · MACOS ARM64 · OPENSSL 4.1.1</text>
+    <rect x="610.5" y="6.5" width="197" height="21" rx="10.5" fill="#ffffff" stroke="#dcd5ca"/>
+    <text x="709.0" y="20.5" text-anchor="middle" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">EXIT 0 · CAPTURED 2026-12-05</text>
+    <text x="14" y="61" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="61" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#1a1638" font-weight="600">ciphertls-core</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#1a1638">doc</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#4338ca">--binary</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#9a6008">/opt/homebrew/bin/openssl</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#1a1638">x509</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#4338ca">-enddate</tspan></text>
+    <text x="14" y="85" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
+    <text x="30" y="85" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">source:&#160;&#160;&#160;openssl-4.1.1@e6d19b7e&#160;(openssl-x509)</text>
+    <text x="14" y="105" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
+    <text x="30" y="105" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">section:&#160;&#160;openssl-x509:-enddate&#160;(sha256:&#160;37a73615eb77...ae461)</text>
+    <text x="14" y="125" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">✓</text>
+    <text x="30" y="125" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">checked:&#160;&#160;2026-12-05T14:48:00Z&#160;(offline=true)</text>
+    <text x="30" y="145" fill="#4b4668" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">=item&#160;B&lt;-enddate&gt;&#160;—&#160;Prints&#160;out&#160;the&#160;expiry&#160;date&#160;(notAfter).</text>
+    <line x1="14" y1="154.5" x2="806" y2="154.5" stroke="#dcd5ca" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="14" y="179" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">$</text>
+    <text x="30" y="179" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve"><tspan fill="#1a1638" font-weight="600">ciphertls-core</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#1a1638">task</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#1a1638">run</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#1a1638">certificate.expiry</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#4338ca">--binary</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#9a6008">/opt/homebrew/bin/openssl</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#4338ca">--cert</tspan><tspan fill="#1a1638">&#160;</tspan><tspan fill="#1a1638">leaf.pem</tspan></text>
+    <text x="14" y="203" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">✓</text>
+    <text x="30" y="203" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">status:&#160;&#160;&#160;completed&#160;(exit&#160;0)</text>
+    <text x="14" y="223" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">·</text>
+    <text x="30" y="223" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">observed:&#160;notAfter=Dec&#160;31&#160;23:59:59&#160;2027&#160;GMT&#160;(2027-12-31T23:59:59Z)</text>
+    <text x="14" y="243" fill="#b45309" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700">!</text>
+    <text x="30" y="243" fill="#b45309" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12" xml:space="preserve">verdict:&#160;&#160;none&#160;(expiry&#160;observation&#160;only;&#160;not&#160;trust&#160;validation)</text>
+    <line x1="0" y1="256.5" x2="820" y2="256.5" stroke="#dcd5ca" stroke-width="1"/>
+    <text x="14" y="278" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">SESSION 1 — ABRIDGED CAPTURED M6 OUTPUT (ADD --JSON FOR CANONICAL WIRE CONTRACT)</text>
+  </g>
+</svg>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="268" viewBox="0 0 860 268" fill="none">
+  <rect x="0.5" y="0.5" width="859" height="267" rx="10" fill="#faf8f5" stroke="#dcd5ca" stroke-opacity="0.55"/>
+  <g transform="translate(20, 16)">
+    <line x1="0" y1="0.75" x2="820" y2="0.75" stroke="#1a1638" stroke-opacity="0.72" stroke-width="1.5"/>
+    <rect x="0" y="0" width="32" height="2" fill="#9a6008"/>
+    <text x="0.0" y="24" text-anchor="start" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">PHASE</text>
+    <text x="64.0" y="24" text-anchor="start" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">SCOPE</text>
+    <text x="468.0" y="24" text-anchor="start" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">EVIDENCE</text>
+    <text x="820.0" y="24" text-anchor="end" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600" letter-spacing="1.0">STATE</text>
+    <line x1="0" y1="35.5" x2="820" y2="35.5" stroke="#c5bdb0" stroke-width="1"/>
+    <text x="0.0" y="62" text-anchor="start" fill="#1a1638" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">M6</text>
+    <text x="64.0" y="62" text-anchor="start" fill="#1a1638" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Immutable packs, drift check, shell-free expiry bridge</text>
+    <text x="468.0" y="62" text-anchor="start" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">OpenSSL 4.1.0/4.1.1 + LibreSSL</text>
+    <rect x="752.5" y="47.5" width="67" height="21" rx="10.5" fill="#f3f0eb" stroke="#dcd5ca"/>
+    <text x="786.0" y="62" text-anchor="middle" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">PASS</text>
+    <line x1="0" y1="78.5" x2="820" y2="78.5" stroke="#dcd5ca" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="104" text-anchor="start" fill="#1a1638" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">M7</text>
+    <text x="64.0" y="104" text-anchor="start" fill="#1a1638" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Optional bounded NL router (ciphertls-nl)</text>
+    <text x="468.0" y="104" text-anchor="start" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">35/35 exact · 0 false · 9us</text>
+    <rect x="752.5" y="89.5" width="67" height="21" rx="10.5" fill="#f3f0eb" stroke="#dcd5ca"/>
+    <text x="786.0" y="104" text-anchor="middle" fill="#0f766e" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">PASS</text>
+    <line x1="0" y1="120.5" x2="820" y2="120.5" stroke="#dcd5ca" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="146" text-anchor="start" fill="#1a1638" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">M0</text>
+    <text x="64.0" y="146" text-anchor="start" fill="#1a1638" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Host probe, 3.5 vs 4.1 diff, chain verify &amp; explain</text>
+    <text x="468.0" y="146" text-anchor="start" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">M0.0/M0.2/M0.4 done · Docker pending</text>
+    <rect x="752.5" y="131.5" width="67" height="21" rx="10.5" fill="#f3f0eb" stroke="#dcd5ca"/>
+    <text x="786.0" y="146" text-anchor="middle" fill="#9a6008" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">ACTIVE</text>
+    <line x1="0" y1="162.5" x2="820" y2="162.5" stroke="#dcd5ca" stroke-opacity="0.55" stroke-width="1"/>
+    <text x="0.0" y="188" text-anchor="start" fill="#1a1638" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="12.5" font-weight="400">M1–M2</text>
+    <text x="64.0" y="188" text-anchor="start" fill="#1a1638" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400">Full nightly corpus (man1/5/7), checks as files, stable Go API</text>
+    <text x="468.0" y="188" text-anchor="start" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="11.5" font-weight="400">Pending acceptance skeletons</text>
+    <rect x="752.5" y="173.5" width="67" height="21" rx="10.5" fill="#f3f0eb" stroke="#dcd5ca"/>
+    <text x="786.0" y="188" text-anchor="middle" fill="#b45309" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5" font-weight="600">PENDING</text>
+    <line x1="0" y1="204.75" x2="820" y2="204.75" stroke="#1a1638" stroke-opacity="0.72" stroke-width="1.5"/>
+    <text x="0" y="226" fill="#6e698a" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" letter-spacing="0.4">TABLE 1 — VERIFIED DELIVERY PHASES · BACKED BY HACK/ACCEPTANCE/PHASES.JSON</text>
+  </g>
+</svg>
