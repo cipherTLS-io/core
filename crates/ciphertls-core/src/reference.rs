@@ -10,6 +10,9 @@ use ciphertls_schema::{
     SCHEMA_DRIFT_REPORT, SCHEMA_REFERENCE_LOOKUP,
 };
 
+use crate::corpus::{index_pod_page, validate_safe_segment};
+use crate::embedded;
+
 /// Result of fetching a candidate upstream document through a replaceable adapter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FetchedSource {
@@ -43,25 +46,58 @@ pub struct ExtractedSection {
 }
 
 /// Extract an `=item B<{flag_name}>` section from an OpenSSL `.pod` / `.pod.in` document.
+/// Handles multi-line `=item` headers, option arguments, and nested `=over`/`=back` lists.
 pub fn extract_pod_item(pod_text: &str, flag_name: &str) -> Option<ExtractedSection> {
+    // Fast path for exact single-flag lines preserving exact historical section boundaries.
     let lines: Vec<&str> = pod_text.lines().collect();
     let marker = format!("=item B<{flag_name}>");
-    let start = lines.iter().position(|line| line.trim() == marker)?;
-    let mut end = start + 1;
-    while end < lines.len() {
-        let l = lines[end];
-        if l.starts_with("=item ") || l.starts_with("=back") || l.starts_with("=head") {
-            break;
+    if let Some(start) = lines.iter().position(|line| line.trim() == marker) {
+        let mut end = start + 1;
+        let mut nested_over = 0usize;
+        while end < lines.len() {
+            let l = lines[end].trim();
+            if l.starts_with("=over") {
+                nested_over += 1;
+            } else if l.starts_with("=back") {
+                if nested_over > 0 {
+                    nested_over -= 1;
+                } else {
+                    break;
+                }
+            } else if l.starts_with("=head") {
+                break;
+            } else if l.starts_with("=item ") && nested_over == 0 {
+                break;
+            }
+            end += 1;
         }
-        end += 1;
+        let chunk = lines[start..end].join("\n").trim().to_string();
+        let sha256 = sha256_hex(chunk.as_bytes());
+        return Some(ExtractedSection {
+            start_line: start + 1,
+            end_line: end,
+            text: chunk,
+            sha256,
+        });
     }
-    let chunk = lines[start..end].join("\n").trim().to_string();
-    let sha256 = sha256_hex(chunk.as_bytes());
+
+    // General path via full multi-line POD option indexer (handles args, multi-flag items, etc.).
+    let idx = index_pod_page("pod", "pod", pod_text.as_bytes()).ok()?;
+    let target = if flag_name.starts_with('-') {
+        flag_name.to_string()
+    } else {
+        format!("-{flag_name}")
+    };
+    let opt = idx
+        .options
+        .iter()
+        .find(|o| o.name == target && o.section == "OPTIONS")
+        .or_else(|| idx.options.iter().find(|o| o.name == target))?;
     Some(ExtractedSection {
-        start_line: start + 1,
-        end_line: end,
-        text: chunk,
-        sha256,
+        start_line: opt.start_line,
+        end_line: opt.end_line,
+        text: opt.text.clone(),
+        sha256: opt.raw_sha256.clone(),
     })
 }
 
@@ -80,8 +116,18 @@ impl ReferenceStore {
         &self.root
     }
 
-    /// Load all valid reference packs under `<root>/*/manifest.json`.
+    /// Load all valid reference packs under `<root>/*/manifest.json`, falling back to
+    /// compiled-in embedded packs when `<root>` does not exist on disk.
     pub fn load_packs(&self) -> Result<Vec<(PathBuf, ReferencePack)>, String> {
+        if !self.root.is_dir() {
+            let mut packs = Vec::with_capacity(embedded::EMBEDDED_PACKS.len());
+            for ep in embedded::EMBEDDED_PACKS {
+                let pack = ReferencePack::from_json_str(ep.manifest)
+                    .map_err(|e| format!("parse embedded {}: {e}", ep.pack_id))?;
+                packs.push((PathBuf::from(format!("embedded:{}", ep.pack_id)), pack));
+            }
+            return Ok(packs);
+        }
         let entries = fs::read_dir(&self.root).map_err(|e| {
             format!(
                 "reference store unavailable at {}: {e}",
@@ -178,34 +224,39 @@ impl ReferenceStore {
             );
         };
 
-        let Some(sec_entry) = page_entry
-            .sections
-            .iter()
-            .find(|s| s.name == section_norm || s.locator == section_norm)
-        else {
-            return unsupported_lookup(
-                implementation,
-                version,
-                &page_norm,
-                &section_norm,
-                format!(
-                    "section '{}' not indexed in '{}' for pack '{}'",
-                    section_norm, page_norm, pack.pack_id
-                ),
-            );
-        };
-
-        let pod_path = pack_dir.join(&page_entry.file);
-        let pod_bytes = match fs::read(&pod_path) {
-            Ok(b) => b,
-            Err(e) => {
+        let pod_bytes = if let Some(emb_id) = pack_dir.to_string_lossy().strip_prefix("embedded:") {
+            let Some(ep) = embedded::find_embedded_pack(emb_id) else {
                 return unsupported_lookup(
                     implementation,
                     version,
                     &page_norm,
                     &section_norm,
-                    format!("missing snapshot file {}: {e}", page_entry.file),
+                    format!("embedded pack '{emb_id}' missing"),
                 );
+            };
+            let Some(ef) = ep.files.iter().find(|f| f.name == page_entry.file) else {
+                return unsupported_lookup(
+                    implementation,
+                    version,
+                    &page_norm,
+                    &section_norm,
+                    format!("embedded snapshot file {} missing", page_entry.file),
+                );
+            };
+            ef.content.as_bytes().to_vec()
+        } else {
+            let pod_path = pack_dir.join(&page_entry.file);
+            match fs::read(&pod_path) {
+                Ok(b) => b,
+                Err(e) => {
+                    return unsupported_lookup(
+                        implementation,
+                        version,
+                        &page_norm,
+                        &section_norm,
+                        format!("missing snapshot file {}: {e}", page_entry.file),
+                    );
+                }
             }
         };
 
@@ -236,39 +287,88 @@ impl ReferenceStore {
             }
         };
 
-        let Some(extracted) = extract_pod_item(pod_text, &sec_entry.name) else {
+        if let Some(sec_entry) = page_entry
+            .sections
+            .iter()
+            .find(|s| s.name == section_norm || s.locator == section_norm)
+        {
+            let Some(extracted) = extract_pod_item(pod_text, &sec_entry.name) else {
+                return unsupported_lookup(
+                    implementation,
+                    version,
+                    &page_norm,
+                    &section_norm,
+                    format!(
+                        "section '{}' missing from snapshot file {}",
+                        sec_entry.name, page_entry.file
+                    ),
+                );
+            };
+
+            if extracted.sha256 != sec_entry.sha256 {
+                return unsupported_lookup(
+                    implementation,
+                    version,
+                    &page_norm,
+                    &section_norm,
+                    format!(
+                        "section integrity mismatch for {}: expected {}, got {}",
+                        sec_entry.locator, sec_entry.sha256, extracted.sha256
+                    ),
+                );
+            }
+
+            return ReferenceLookup {
+                schema: SCHEMA_REFERENCE_LOOKUP.to_string(),
+                supported: true,
+                implementation: pack.implementation.clone(),
+                version: pack.version.clone(),
+                page: page_entry.page.clone(),
+                section: sec_entry.name.clone(),
+                section_text: extracted.text,
+                reference_status: ReferenceStatus {
+                    supported: true,
+                    source_url: page_entry.source_url.clone(),
+                    source_commit: pack.source_commit.clone(),
+                    source_sha256: page_entry.source_sha256.clone(),
+                    source_release: pack.source_release.clone(),
+                    section_locator: sec_entry.locator.clone(),
+                    section_sha256: sec_entry.sha256.clone(),
+                    offline: true,
+                    last_checked_utc: pack.last_checked_utc.clone(),
+                    refresh_error: pack.refresh_error.clone(),
+                },
+                affected_workflows: sec_entry.affected_workflows.clone(),
+                error: String::new(),
+            };
+        }
+
+        // Any other option present inside the SHA-256-verified snapshot POD file is also retrievable.
+        let Some(extracted) = extract_pod_item(pod_text, &section_norm) else {
             return unsupported_lookup(
                 implementation,
                 version,
                 &page_norm,
                 &section_norm,
                 format!(
-                    "section '{}' missing from snapshot file {}",
-                    sec_entry.name, page_entry.file
+                    "section '{}' not found in '{}' for pack '{}'",
+                    section_norm, page_norm, pack.pack_id
                 ),
             );
         };
-
-        if extracted.sha256 != sec_entry.sha256 {
-            return unsupported_lookup(
-                implementation,
-                version,
-                &page_norm,
-                &section_norm,
-                format!(
-                    "section integrity mismatch for {}: expected {}, got {}",
-                    sec_entry.locator, sec_entry.sha256, extracted.sha256
-                ),
-            );
-        }
-
+        let sec_name = if section_norm.starts_with('-') {
+            section_norm.clone()
+        } else {
+            format!("-{section_norm}")
+        };
+        let locator = format!("{}:{}", page_entry.page, sec_name);
         ReferenceLookup {
             schema: SCHEMA_REFERENCE_LOOKUP.to_string(),
             supported: true,
             implementation: pack.implementation.clone(),
             version: pack.version.clone(),
             page: page_entry.page.clone(),
-            section: sec_entry.name.clone(),
+            section: sec_name,
             section_text: extracted.text,
             reference_status: ReferenceStatus {
                 supported: true,
@@ -276,13 +376,13 @@ impl ReferenceStore {
                 source_commit: pack.source_commit.clone(),
                 source_sha256: page_entry.source_sha256.clone(),
                 source_release: pack.source_release.clone(),
-                section_locator: sec_entry.locator.clone(),
-                section_sha256: sec_entry.sha256.clone(),
+                section_locator: locator,
+                section_sha256: extracted.sha256,
                 offline: true,
                 last_checked_utc: pack.last_checked_utc.clone(),
                 refresh_error: pack.refresh_error.clone(),
             },
-            affected_workflows: sec_entry.affected_workflows.clone(),
+            affected_workflows: Vec::new(),
             error: String::new(),
         }
     }
@@ -300,6 +400,7 @@ impl ReferenceStore {
         max_bytes: u64,
         runtime_changed: bool,
     ) -> Result<RefreshOutcome, String> {
+        validate_safe_segment("pack_id", pack_id)?;
         let pack_dir = self.root.join(pack_id);
         let manifest_path = pack_dir.join("manifest.json");
         let raw = fs::read_to_string(&manifest_path)
@@ -365,6 +466,7 @@ impl ReferenceStore {
         pack_id: &str,
         err_msg: &str,
     ) -> Result<ReferencePack, String> {
+        validate_safe_segment("pack_id", pack_id)?;
         let manifest_path = self.root.join(pack_id).join("manifest.json");
         let raw = fs::read_to_string(&manifest_path)
             .map_err(|e| format!("read {}: {e}", manifest_path.display()))?;

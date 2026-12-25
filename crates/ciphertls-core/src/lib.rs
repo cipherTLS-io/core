@@ -5,6 +5,7 @@
 pub mod bridge;
 pub mod check;
 pub mod corpus;
+pub mod embedded;
 pub mod host;
 pub mod reference;
 

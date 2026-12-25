@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use ciphertls_schema::json::JsonValue;
 use ciphertls_schema::sha256::sha256_hex;
 
+use crate::embedded;
 use crate::reference::normalize_page_name;
 
 pub const SCHEMA_CORPUS_INDEX: &str = "corpus-index/v1";
@@ -271,41 +272,83 @@ pub fn canonicalize_pod_text(text: &str) -> String {
     text.split_whitespace().collect::<Vec<&str>>().join(" ")
 }
 
-/// Extract option names from a POD `=item` header line such as:
+/// Reject path traversal or separator characters in release, page, or pack identifiers.
+pub fn validate_safe_segment(label: &str, value: &str) -> Result<(), String> {
+    if value.is_empty()
+        || value == "."
+        || value == ".."
+        || value.contains('/')
+        || value.contains('\\')
+        || value.contains('\0')
+        || value.contains("..")
+    {
+        return Err(format!("invalid {label}: '{value}'"));
+    }
+    Ok(())
+}
+
+/// Extract option names from a POD `=item` header block (single-line or multi-line), such as:
 /// - `=item B<-enddate>`
-/// - `=item B<-untrusted> I<file>`
-/// - `=item B<-help>, B<-h>`
-pub fn parse_pod_item_flags(line: &str) -> Vec<String> {
-    let trimmed = line.trim();
-    let Some(rest) = trimmed.strip_prefix("=item ") else {
-        return Vec::new();
-    };
+/// - `=item B<-CAfile> I<file>, B<-no-CAfile>,\nB<-CAstore> I<uri>, B<-no-CAstore>`
+/// - `=item B<< -help >>`
+pub fn parse_pod_item_flags(header: &str) -> Vec<String> {
+    let trimmed = header.trim();
+    let rest = trimmed.strip_prefix("=item ").unwrap_or(trimmed);
     let mut flags = Vec::new();
-    let mut cursor = rest;
-    while let Some(idx) = cursor.find("B<") {
-        let after = &cursor[idx + 2..];
-        let Some(end) = after.find('>') else {
-            break;
-        };
-        let inside = after[..end].trim();
-        // Take only flag tokens starting with '-' (e.g. "-untrusted", "-CAfile", "-not_before")
-        if inside.starts_with('-') && inside.len() >= 2 {
-            let flag_tok = inside.split_whitespace().next().unwrap_or("");
-            if !flag_tok.is_empty()
-                && flag_tok
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-                && !flags.iter().any(|f| f == flag_tok)
-            {
-                flags.push(flag_tok.to_string());
+    let bytes = rest.as_bytes();
+    let mut i = 0usize;
+
+    while i + 2 < bytes.len() {
+        if bytes[i] == b'B' && bytes[i + 1] == b'<' {
+            let (inside, next_i) = if i + 2 < bytes.len() && bytes[i + 2] == b'<' {
+                // Double-angle POD syntax: B<< ... >>
+                let start = i + 3;
+                if let Some(rel) = rest[start..].find(">>") {
+                    (&rest[start..start + rel], start + rel + 2)
+                } else {
+                    break;
+                }
+            } else {
+                // Standard POD B<...> with nested <...> depth tracking (e.g. B<-I<digest>>)
+                let start = i + 2;
+                let mut depth = 1usize;
+                let mut j = start;
+                while j < bytes.len() && depth > 0 {
+                    match bytes[j] {
+                        b'<' => depth += 1,
+                        b'>' => depth -= 1,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                if depth != 0 {
+                    break;
+                }
+                (&rest[start..j - 1], j)
+            };
+
+            let cleaned = inside.trim();
+            if cleaned.starts_with('-') && cleaned.len() >= 2 && !cleaned.contains('<') {
+                let flag_tok = cleaned.split_whitespace().next().unwrap_or("");
+                if !flag_tok.is_empty()
+                    && flag_tok
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+                    && !flags.iter().any(|f| f == flag_tok)
+                {
+                    flags.push(flag_tok.to_string());
+                }
             }
+            i = next_i;
+            continue;
         }
-        cursor = &after[end + 1..];
+        i += 1;
     }
     flags
 }
 
-/// Parse all `=item B<-flag>` entries in an OpenSSL POD file with section names and line ranges.
+/// Parse all `=item B<-flag>` entries in an OpenSSL POD file with multi-line headers,
+/// nested `=over`/`=back` tracking, section names, and line ranges.
 pub fn index_pod_page(
     page_name: &str,
     rel_file: &str,
@@ -326,12 +369,39 @@ pub fn index_pod_page(
             continue;
         }
         if line.starts_with("=item ") {
-            let flags = parse_pod_item_flags(line);
             let start = i;
-            let mut end = i + 1;
+            // Collect multi-line =item heading up to the first blank line or POD command.
+            let mut hdr_end = i + 1;
+            while hdr_end < lines.len() {
+                let l = lines[hdr_end].trim();
+                if l.is_empty()
+                    || l.starts_with("=item ")
+                    || l.starts_with("=back")
+                    || l.starts_with("=over")
+                    || l.starts_with("=head")
+                {
+                    break;
+                }
+                hdr_end += 1;
+            }
+            let header_block = lines[start..hdr_end].join(" ");
+            let flags = parse_pod_item_flags(&header_block);
+
+            let mut end = hdr_end;
+            let mut nested_over = 0usize;
             while end < lines.len() {
-                let l = lines[end];
-                if l.starts_with("=item ") || l.starts_with("=back") || l.starts_with("=head") {
+                let l = lines[end].trim();
+                if l.starts_with("=over") {
+                    nested_over += 1;
+                } else if l.starts_with("=back") {
+                    if nested_over > 0 {
+                        nested_over -= 1;
+                    } else {
+                        break;
+                    }
+                } else if l.starts_with("=head") {
+                    break;
+                } else if l.starts_with("=item ") && nested_over == 0 {
                     break;
                 }
                 end += 1;
@@ -366,10 +436,7 @@ pub fn index_pod_page(
     })
 }
 
-pub fn read_corpus_source(version_dir: &Path) -> Result<CorpusSource, String> {
-    let src_path = version_dir.join("SOURCE");
-    let raw =
-        fs::read_to_string(&src_path).map_err(|e| format!("read {}: {e}", src_path.display()))?;
+pub fn parse_corpus_source_str(raw: &str, label: &str) -> Result<CorpusSource, String> {
     let mut repo = String::new();
     let mut tag = String::new();
     let mut commit = String::new();
@@ -391,7 +458,7 @@ pub fn read_corpus_source(version_dir: &Path) -> Result<CorpusSource, String> {
         }
     }
     if tag.is_empty() || commit.is_empty() {
-        return Err(format!("{} missing tag or commit", src_path.display()));
+        return Err(format!("{label} missing tag or commit"));
     }
     Ok(CorpusSource {
         repo,
@@ -401,44 +468,111 @@ pub fn read_corpus_source(version_dir: &Path) -> Result<CorpusSource, String> {
     })
 }
 
-/// Build an index across all `doc/man1/*.pod.in` (and `*.pod`) files under `<corpus_root>/<version>`.
-pub fn build_corpus_index(corpus_root: &Path, version: &str) -> Result<CorpusIndex, String> {
+pub fn read_corpus_source(version_dir: &Path) -> Result<CorpusSource, String> {
+    let src_path = version_dir.join("SOURCE");
+    let raw =
+        fs::read_to_string(&src_path).map_err(|e| format!("read {}: {e}", src_path.display()))?;
+    parse_corpus_source_str(&raw, &src_path.display().to_string())
+}
+
+fn load_release_source_and_page(
+    corpus_root: &Path,
+    version: &str,
+    page_norm: &str,
+) -> Result<(CorpusSource, String, Vec<u8>), String> {
+    validate_safe_segment("release", version)?;
+    validate_safe_segment("page", page_norm)?;
+
     let ver_dir = corpus_root.join(version);
-    let src = read_corpus_source(&ver_dir)?;
-    let man1 = ver_dir.join("doc/man1");
-    let entries = fs::read_dir(&man1).map_err(|e| format!("read {}: {e}", man1.display()))?;
-    let mut files: Vec<PathBuf> = Vec::new();
-    for ent in entries {
-        let ent = ent.map_err(|e| format!("read dir entry: {e}"))?;
-        let p = ent.path();
-        if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
-            if name.ends_with(".pod.in") || name.ends_with(".pod") {
-                files.push(p);
+    if ver_dir.join("SOURCE").is_file() {
+        let src = read_corpus_source(&ver_dir)?;
+        let pod_file = find_pod_file(&ver_dir, page_norm)?;
+        let bytes = fs::read(&pod_file).map_err(|e| format!("read {}: {e}", pod_file.display()))?;
+        return Ok((src, pod_file.to_string_lossy().into_owned(), bytes));
+    }
+
+    if let Some(emb) = embedded::find_embedded_corpus(version) {
+        let src = parse_corpus_source_str(emb.source, &format!("embedded:{version}/SOURCE"))?;
+        let Some(p) = emb.pages.iter().find(|p| p.page == page_norm) else {
+            return Err(format!(
+                "page '{page_norm}' not found in embedded corpus for {version}"
+            ));
+        };
+        return Ok((
+            src,
+            format!("embedded:{version}/{}", p.rel_file),
+            p.content.as_bytes().to_vec(),
+        ));
+    }
+
+    Err(format!(
+        "no corpus snapshot for OpenSSL {version} under {}",
+        corpus_root.display()
+    ))
+}
+
+/// Build an index across all `doc/man1/*.pod` (and `*.pod.in`) files under `<corpus_root>/<version>`
+/// or the compiled-in embedded corpus snapshot.
+pub fn build_corpus_index(corpus_root: &Path, version: &str) -> Result<CorpusIndex, String> {
+    validate_safe_segment("release", version)?;
+    let ver_dir = corpus_root.join(version);
+    if ver_dir.join("SOURCE").is_file() {
+        let src = read_corpus_source(&ver_dir)?;
+        let man1 = ver_dir.join("doc/man1");
+        let entries = fs::read_dir(&man1).map_err(|e| format!("read {}: {e}", man1.display()))?;
+        let mut files: Vec<PathBuf> = Vec::new();
+        for ent in entries {
+            let ent = ent.map_err(|e| format!("read dir entry: {e}"))?;
+            let p = ent.path();
+            if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                if name.ends_with(".pod") || name.ends_with(".pod.in") {
+                    files.push(p);
+                }
             }
         }
+        files.sort();
+        let mut pages = Vec::with_capacity(files.len());
+        for f in files {
+            let fname = f
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("invalid filename")?;
+            let page_name = fname
+                .strip_suffix(".pod.in")
+                .or_else(|| fname.strip_suffix(".pod"))
+                .unwrap_or(fname);
+            let rel = format!("doc/man1/{fname}");
+            let bytes = fs::read(&f).map_err(|e| format!("read {}: {e}", f.display()))?;
+            pages.push(index_pod_page(page_name, &rel, &bytes)?);
+        }
+        return Ok(CorpusIndex {
+            schema: SCHEMA_CORPUS_INDEX.to_string(),
+            version: version.to_string(),
+            tag: src.tag,
+            commit: src.commit,
+            pages,
+        });
     }
-    files.sort();
-    let mut pages = Vec::with_capacity(files.len());
-    for f in files {
-        let fname = f
-            .file_name()
-            .and_then(|n| n.to_str())
-            .ok_or("invalid filename")?;
-        let page_name = fname
-            .strip_suffix(".pod.in")
-            .or_else(|| fname.strip_suffix(".pod"))
-            .unwrap_or(fname);
-        let rel = format!("doc/man1/{fname}");
-        let bytes = fs::read(&f).map_err(|e| format!("read {}: {e}", f.display()))?;
-        pages.push(index_pod_page(page_name, &rel, &bytes)?);
+
+    if let Some(emb) = embedded::find_embedded_corpus(version) {
+        let src = parse_corpus_source_str(emb.source, &format!("embedded:{version}/SOURCE"))?;
+        let mut pages = Vec::with_capacity(emb.pages.len());
+        for p in emb.pages {
+            pages.push(index_pod_page(p.page, p.rel_file, p.content.as_bytes())?);
+        }
+        return Ok(CorpusIndex {
+            schema: SCHEMA_CORPUS_INDEX.to_string(),
+            version: version.to_string(),
+            tag: src.tag,
+            commit: src.commit,
+            pages,
+        });
     }
-    Ok(CorpusIndex {
-        schema: SCHEMA_CORPUS_INDEX.to_string(),
-        version: version.to_string(),
-        tag: src.tag,
-        commit: src.commit,
-        pages,
-    })
+
+    Err(format!(
+        "no corpus snapshot for OpenSSL {version} under {}",
+        corpus_root.display()
+    ))
 }
 
 /// Diff options for a single man1 page between two corpus releases (e.g., `3.5` vs `4.1`).
@@ -449,20 +583,13 @@ pub fn diff_corpus_page(
     page: &str,
 ) -> Result<CorpusDiff, String> {
     let page_norm = normalize_page_name(page);
-    let from_dir = corpus_root.join(from_ver);
-    let to_dir = corpus_root.join(to_ver);
-    let from_src = read_corpus_source(&from_dir)?;
-    let to_src = read_corpus_source(&to_dir)?;
+    let (from_src, from_file, from_bytes) =
+        load_release_source_and_page(corpus_root, from_ver, &page_norm)?;
+    let (to_src, to_file, to_bytes) =
+        load_release_source_and_page(corpus_root, to_ver, &page_norm)?;
 
-    let from_file = find_pod_file(&from_dir, &page_norm)?;
-    let to_file = find_pod_file(&to_dir, &page_norm)?;
-
-    let from_bytes =
-        fs::read(&from_file).map_err(|e| format!("read {}: {e}", from_file.display()))?;
-    let to_bytes = fs::read(&to_file).map_err(|e| format!("read {}: {e}", to_file.display()))?;
-
-    let from_idx = index_pod_page(&page_norm, &from_file.to_string_lossy(), &from_bytes)?;
-    let to_idx = index_pod_page(&page_norm, &to_file.to_string_lossy(), &to_bytes)?;
+    let from_idx = index_pod_page(&page_norm, &from_file, &from_bytes)?;
+    let to_idx = index_pod_page(&page_norm, &to_file, &to_bytes)?;
 
     // Index by option name (preferring OPTIONS section if duplicate appears in another section)
     let from_map = dedup_options(&from_idx.options);
@@ -574,7 +701,7 @@ impl CorpusCitation {
     }
 }
 
-/// Look up a single option citation from `corpus/<release>/doc/man1/<page>.pod.in`.
+/// Look up a single option citation from `corpus/<release>/doc/man1/<page>.pod` (or embedded corpus).
 pub fn lookup_corpus_option(
     corpus_root: &Path,
     release: &str,
@@ -582,11 +709,8 @@ pub fn lookup_corpus_option(
     option: &str,
 ) -> Result<CorpusCitation, String> {
     let page_norm = normalize_page_name(page);
-    let ver_dir = corpus_root.join(release);
-    let src = read_corpus_source(&ver_dir)?;
-    let pod_file = find_pod_file(&ver_dir, &page_norm)?;
-    let bytes = fs::read(&pod_file).map_err(|e| format!("read {}: {e}", pod_file.display()))?;
-    let idx = index_pod_page(&page_norm, &pod_file.to_string_lossy(), &bytes)?;
+    let (src, pod_file, bytes) = load_release_source_and_page(corpus_root, release, &page_norm)?;
+    let idx = index_pod_page(&page_norm, &pod_file, &bytes)?;
     let map = dedup_options(&idx.options);
     let target = if option.starts_with('-') {
         option.to_string()
@@ -613,7 +737,7 @@ pub fn lookup_corpus_option(
 }
 
 fn find_pod_file(version_dir: &Path, page_norm: &str) -> Result<PathBuf, String> {
-    for ext in ["pod.in", "pod"] {
+    for ext in ["pod", "pod.in"] {
         let cand = version_dir
             .join("doc/man1")
             .join(format!("{page_norm}.{ext}"));
@@ -666,20 +790,48 @@ mod tests {
         let req_diff = diff_corpus_page(&root, "3.5", "4.1", "openssl-req").expect("req diff");
         assert_eq!(req_diff.from_tag, "openssl-3.5.9");
         assert_eq!(req_diff.to_tag, "openssl-4.1.1");
-        // OpenSSL 4.x removed ENGINE support (-keygen_engine)
+        // OpenSSL 4.x removed ENGINE support (-engine, -keygen_engine)
         assert!(
             req_diff.removed.iter().any(|r| r.name == "-keygen_engine"),
             "expected -keygen_engine removed in 4.1, got removed={:?}",
             req_diff.removed
         );
+        assert!(
+            req_diff.removed.iter().any(|r| r.name == "-engine"),
+            "expected -engine removed in 4.1, got removed={:?}",
+            req_diff.removed
+        );
 
         let verify_diff =
             diff_corpus_page(&root, "3.5", "4.1", "openssl-verify").expect("verify diff");
+        // Expanded POD accurately catches -engine removal and does NOT falsely blame -vfyopt!
         assert!(
-            !verify_diff.removed.is_empty()
-                || !verify_diff.added.is_empty()
-                || !verify_diff.changed.is_empty(),
-            "expected non-empty diff on openssl-verify between 3.5.9 and 4.1.1"
+            verify_diff.removed.iter().any(|r| r.name == "-engine"),
+            "expected -engine removed in openssl-verify 4.1, got removed={:?}",
+            verify_diff.removed
         );
+        assert!(
+            !verify_diff.changed.iter().any(|c| c.name == "-vfyopt"),
+            "false positive: -vfyopt is unchanged between 3.5.9 and 4.1.1"
+        );
+
+        // Multi-line =item headers expanded from perlvars.pm must index -CAfile, -no-CApath, -attime, -reqexts
+        let cafile = lookup_corpus_option(&root, "4.1", "openssl-verify", "-CAfile")
+            .expect("-CAfile must exist in expanded 4.1 openssl-verify.pod");
+        assert_eq!(cafile.option, "-CAfile");
+        assert!(lookup_corpus_option(&root, "4.1", "openssl-verify", "-no-CApath").is_ok());
+        assert!(lookup_corpus_option(&root, "4.1", "openssl-verify", "-attime").is_ok());
+        assert!(lookup_corpus_option(&root, "4.1", "openssl-req", "-reqexts").is_ok());
+        assert!(lookup_corpus_option(&root, "3.0", "openssl-verify", "-CAfile").is_ok());
+
+        // Path traversal rejected
+        assert!(lookup_corpus_option(&root, "../etc", "openssl-verify", "-CAfile").is_err());
+        assert!(lookup_corpus_option(&root, "4.1", "../passwd", "-CAfile").is_err());
+
+        // Embedded corpus fallback works when on-disk directory does not exist
+        let missing = Path::new("/nonexistent-ciphertls-corpus-dir");
+        let emb_ca = lookup_corpus_option(missing, "4.1", "openssl-verify", "-CAfile")
+            .expect("embedded fallback");
+        assert_eq!(emb_ca.source_tag, "openssl-4.1.1");
     }
 }
