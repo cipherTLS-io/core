@@ -8,13 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use ciphertls_schema::json::JsonValue;
 use ciphertls_schema::sha256::sha256_file;
 use ciphertls_schema::Limits;
 
-use crate::bridge::{collect_openssl_env_override_names, parse_openssl_version_line};
+use crate::bridge::{
+    collect_openssl_env_override_names, parse_openssl_library_version, parse_openssl_version_line,
+    run_bounded_argv_allow_env,
+};
 
 pub const SCHEMA_HOST_STACK: &str = "host-stack/v1";
 
@@ -178,11 +180,11 @@ impl HostStack {
 }
 
 /// Probe the host's complete TLS stack: every `openssl` on PATH, `/usr/bin/openssl`,
-/// `python3`, `node`, `curl`, and `OPENSSL_*` environment variable names.
-pub fn probe_host_stack(_limits: &Limits) -> HostStack {
+/// `python3`, `node`, `curl`, and `openssl-env(7)` environment variable names.
+pub fn probe_host_stack(limits: &Limits) -> HostStack {
     let env_overrides = collect_openssl_env_override_names();
-    let binaries = probe_openssl_binaries();
-    let consumers = probe_consumers();
+    let binaries = probe_openssl_binaries(limits);
+    let consumers = probe_consumers(limits);
     let mismatches = compute_mismatches(&binaries, &consumers, &env_overrides);
 
     HostStack {
@@ -196,7 +198,7 @@ pub fn probe_host_stack(_limits: &Limits) -> HostStack {
     }
 }
 
-fn probe_openssl_binaries() -> Vec<HostBinaryEntry> {
+fn probe_openssl_binaries(limits: &Limits) -> Vec<HostBinaryEntry> {
     let mut candidates: Vec<(PathBuf, usize)> = Vec::new();
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
 
@@ -204,30 +206,45 @@ fn probe_openssl_binaries() -> Vec<HostBinaryEntry> {
         let mut rank = 0usize;
         for dir in env::split_paths(&path_env) {
             let cand = dir.join("openssl");
-            if is_exec_file(&cand) && seen.insert(cand.clone()) {
-                rank += 1;
-                candidates.push((cand, rank));
+            if is_exec_file(&cand) {
+                let canon = fs::canonicalize(&cand).unwrap_or_else(|_| cand.clone());
+                if seen.insert(canon) {
+                    rank += 1;
+                    candidates.push((cand, rank));
+                }
             }
         }
     }
     let sys_openssl = PathBuf::from("/usr/bin/openssl");
-    if is_exec_file(&sys_openssl) && seen.insert(sys_openssl.clone()) {
-        candidates.push((sys_openssl, 0));
+    if is_exec_file(&sys_openssl) {
+        let canon = fs::canonicalize(&sys_openssl).unwrap_or_else(|_| sys_openssl.clone());
+        if seen.insert(canon) {
+            candidates.push((sys_openssl, 0));
+        }
     }
 
     let mut out = Vec::new();
     for (path, rank) in candidates {
-        if let Some(entry) = probe_one_openssl(&path, rank) {
+        if let Some(entry) = probe_one_openssl(&path, rank, limits) {
             out.push(entry);
         }
     }
     out
 }
 
-fn probe_one_openssl(path: &Path, rank: usize) -> Option<HostBinaryEntry> {
+const HOST_PROBE_ALLOW_ENV: &[&str] = &[
+    "OPENSSL_CONF",
+    "OPENSSL_MODULES",
+    "OPENSSL_ENGINES",
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
+    "HOME",
+];
+
+fn probe_one_openssl(path: &Path, rank: usize, limits: &Limits) -> Option<HostBinaryEntry> {
     let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let sha256 = sha256_file(&resolved).unwrap_or_default();
-    let version_out = run_simple_stdout(path, &["version", "-a"])?;
+    let version_out = run_bounded_stdout(path, &["version", "-a"], limits)?;
     let first_line = version_out.lines().next().unwrap_or("").trim().to_string();
     let (impl_raw, version) = parse_openssl_version_line(&first_line);
     let implementation = impl_raw.to_ascii_lowercase();
@@ -236,7 +253,7 @@ fn probe_one_openssl(path: &Path, rank: usize) -> Option<HostBinaryEntry> {
     let modulesdir = parse_quoted_kv(&version_out, "MODULESDIR:");
 
     let providers = if implementation == "openssl" {
-        run_simple_stdout(path, &["list", "-providers"])
+        run_bounded_stdout(path, &["list", "-providers"], limits)
             .map(|txt| parse_providers(&txt))
             .unwrap_or_default()
     } else {
@@ -256,14 +273,16 @@ fn probe_one_openssl(path: &Path, rank: usize) -> Option<HostBinaryEntry> {
     })
 }
 
-fn probe_consumers() -> Vec<HostConsumerEntry> {
+fn probe_consumers(limits: &Limits) -> Vec<HostConsumerEntry> {
     let mut consumers = Vec::new();
 
     // 1. python3
     if let Some(py_path) = find_first_on_path("python3") {
-        if let Some(raw) =
-            run_simple_stdout(&py_path, &["-c", "import ssl; print(ssl.OPENSSL_VERSION)"])
-        {
+        if let Some(raw) = run_bounded_stdout(
+            &py_path,
+            &["-c", "import ssl; print(ssl.OPENSSL_VERSION)"],
+            limits,
+        ) {
             let line = raw.lines().next().unwrap_or("").trim().to_string();
             let (imp, ver) = parse_openssl_version_line(&line);
             consumers.push(HostConsumerEntry {
@@ -279,18 +298,25 @@ fn probe_consumers() -> Vec<HostConsumerEntry> {
 
     // 2. node
     if let Some(node_path) = find_first_on_path("node") {
-        if let Some(raw) = run_simple_stdout(&node_path, &["-p", "process.versions.openssl"]) {
+        if let Some(raw) =
+            run_bounded_stdout(&node_path, &["-p", "process.versions.openssl"], limits)
+        {
             let line = raw.lines().next().unwrap_or("").trim().to_string();
-            let ver = line
-                .split(['+', '-'])
-                .next()
-                .unwrap_or(&line)
-                .trim()
-                .to_string();
+            let (imp, ver) = if line.is_empty() || line == "undefined" {
+                ("none".to_string(), "unknown".to_string())
+            } else {
+                let v = line
+                    .split(['+', '-'])
+                    .next()
+                    .unwrap_or(&line)
+                    .trim()
+                    .to_string();
+                ("openssl".to_string(), v)
+            };
             consumers.push(HostConsumerEntry {
                 name: "node".to_string(),
                 path: node_path.to_string_lossy().into_owned(),
-                implementation: "openssl".to_string(),
+                implementation: imp,
                 version: ver,
                 how: "process.versions.openssl".to_string(),
                 raw: line,
@@ -300,7 +326,7 @@ fn probe_consumers() -> Vec<HostConsumerEntry> {
 
     // 3. curl
     if let Some(curl_path) = find_first_on_path("curl") {
-        if let Some(raw) = run_simple_stdout(&curl_path, &["--version"]) {
+        if let Some(raw) = run_bounded_stdout(&curl_path, &["--version"], limits) {
             let line = raw.lines().next().unwrap_or("").trim().to_string();
             let (imp, ver) = parse_curl_tls_line(&line);
             consumers.push(HostConsumerEntry {
@@ -317,7 +343,7 @@ fn probe_consumers() -> Vec<HostConsumerEntry> {
     consumers
 }
 
-/// Parse TLS implementation and version from `curl --version` first line.
+/// Parse TLS implementation and version from `curl --version` first line (macOS, Linux, Windows).
 pub fn parse_curl_tls_line(first_line: &str) -> (String, String) {
     let has_securetransport = first_line.contains("SecureTransport");
     for tok in first_line.split_whitespace() {
@@ -338,11 +364,25 @@ pub fn parse_curl_tls_line(first_line: &str) -> (String, String) {
             };
             return (imp.to_string(), ver.to_string());
         }
-        if let Some(ver) = clean.strip_prefix("BoringSSL") {
-            return (
-                "boringssl".to_string(),
-                ver.trim_start_matches('/').to_string(),
-            );
+        for (prefix, name) in [
+            ("GnuTLS/", "gnutls"),
+            ("wolfSSL/", "wolfssl"),
+            ("NSS/", "nss"),
+            ("mbedTLS/", "mbedtls"),
+            ("rustls-ffi/", "rustls"),
+            ("rustls/", "rustls"),
+            ("AWS-LC/", "aws-lc"),
+            ("BoringSSL/", "boringssl"),
+        ] {
+            if let Some(ver) = clean.strip_prefix(prefix) {
+                return (name.to_string(), ver.to_string());
+            }
+        }
+        if clean == "BoringSSL" {
+            return ("boringssl".to_string(), "unknown".to_string());
+        }
+        if clean == "Schannel" {
+            return ("schannel".to_string(), "unknown".to_string());
         }
     }
     if has_securetransport {
@@ -357,9 +397,23 @@ pub fn compute_mismatches(
     env_overrides: &[String],
 ) -> Vec<StackMismatch> {
     let mut out = Vec::new();
-    let primary = binaries.iter().find(|b| b.on_path_rank == 1);
+    let primary = binaries
+        .iter()
+        .find(|b| b.on_path_rank == 1)
+        .or_else(|| binaries.first());
 
     for bin in binaries {
+        if let Some((lib_imp, lib_ver)) = parse_openssl_library_version(&bin.raw_first_line) {
+            if lib_imp.to_ascii_lowercase() != bin.implementation || lib_ver != bin.version {
+                out.push(StackMismatch {
+                    kind: "header-vs-library".to_string(),
+                    detail: format!(
+                        "{} compiled against {} {} but linked runtime library {} {}",
+                        bin.path, bin.implementation, bin.version, lib_imp, lib_ver
+                    ),
+                });
+            }
+        }
         if bin.implementation != "openssl" {
             out.push(StackMismatch {
                 kind: "impl".to_string(),
@@ -449,22 +503,13 @@ pub fn parse_providers(text: &str) -> Vec<String> {
     providers
 }
 
-fn run_simple_stdout(bin: &Path, args: &[&str]) -> Option<String> {
-    let mut cmd = Command::new(bin);
-    cmd.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .env_clear();
-    if let Ok(path) = env::var("PATH") {
-        cmd.env("PATH", path);
-    }
-    if let Ok(home) = env::var("HOME") {
-        cmd.env("HOME", home);
-    }
-    cmd.env("LC_ALL", "C");
-    let out = cmd.output().ok()?;
-    if !out.status.success() {
+fn run_bounded_stdout(bin: &Path, args: &[&str], limits: &Limits) -> Option<String> {
+    let probe_limits = Limits {
+        max_stdout_bytes: limits.max_stdout_bytes.max(16_384),
+        ..limits.clone()
+    };
+    let out = run_bounded_argv_allow_env(bin, args, &probe_limits, HOST_PROBE_ALLOW_ENV).ok()?;
+    if out.timed_out || out.exit_code != 0 {
         return None;
     }
     Some(String::from_utf8_lossy(&out.stdout).into_owned())

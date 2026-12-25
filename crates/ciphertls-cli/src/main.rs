@@ -55,7 +55,7 @@ fn print_usage() {
            ciphertls-core host probe [--binary <path> | --all] [--packs <dir>] [--json]\n\
            ciphertls-core corpus index <version> [--corpus <dir>] [--json]\n\
            ciphertls-core corpus diff <from-ver> <to-ver> <page> [--corpus <dir>] [--json]\n\
-           ciphertls-core check chain --root <pem> [--untrusted <pem>] --leaf <pem> (--binary <path> | --image <ref>) [--expect-outcome valid|invalid] [--expect-reason <reason>] [--corpus <dir>] [--json]\n\
+           ciphertls-core check chain --root <pem> [--untrusted <pem>] --leaf <pem> (--binary <path> | --image <ref>) [--attime <unix>] [--purpose <name>] [--x509-strict] [--expect-outcome valid|invalid] [--expect-reason <reason>] [--corpus <dir>] [--json]\n\
            ciphertls-core explain (--from-result <file.json> [--option <flag>] | --release <ver> [--impl <name>] [--page <page>] --option <flag>) [--corpus <dir>] [--json]\n\
            ciphertls-core doc (--binary <path> | --impl <name> --version <ver>) [--packs <dir>] <page> <section> [--json]\n\
            ciphertls-core task plan certificate.expiry --binary <path> --cert <path> [--packs <dir>] [--json]\n\
@@ -935,6 +935,9 @@ fn cmd_check(args: &[String]) -> ExitCode {
     let mut image: Option<String> = None;
     let mut expect_outcome: Option<String> = None;
     let mut expect_reason: Option<String> = None;
+    let mut attime_unix: Option<i64> = None;
+    let mut purpose: Option<String> = None;
+    let mut x509_strict = false;
     let mut corpus_dir: Option<String> = None;
     let mut json_mode = false;
 
@@ -969,6 +972,23 @@ fn cmd_check(args: &[String]) -> ExitCode {
                 i += 1;
                 expect_reason = args.get(i).cloned();
             }
+            "--attime" => {
+                i += 1;
+                match args.get(i).and_then(|s| s.parse::<i64>().ok()) {
+                    Some(ts) => attime_unix = Some(ts),
+                    None => {
+                        eprintln!(
+                            "ciphertls-core check chain: --attime requires integer Unix epoch seconds"
+                        );
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            "--purpose" => {
+                i += 1;
+                purpose = args.get(i).cloned();
+            }
+            "--x509-strict" => x509_strict = true,
             "--corpus" => {
                 i += 1;
                 corpus_dir = args.get(i).cloned();
@@ -1009,8 +1029,11 @@ fn cmd_check(args: &[String]) -> ExitCode {
         leaf,
         expect_outcome,
         expect_reason,
+        attime_unix,
+        purpose,
+        x509_strict,
     };
-    let res = run_chain_check(&req, &resolve_corpus_dir(corpus_dir), &Limits::m6_frozen());
+    let res = run_chain_check(&req, &resolve_corpus_dir(corpus_dir), &Limits::m0_chain());
 
     if json_mode {
         println!("{}", res.to_json_value().to_canonical_string());

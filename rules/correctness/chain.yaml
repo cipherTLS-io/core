@@ -1,23 +1,27 @@
-# Draft M0 contract; parser/runner pending. See docs/design/evidence-contract.md.
+# Live M0 chain-verification rule contract parsed by crates/ciphertls-core/src/check.rs.
+# See docs/design/evidence-contract.md and spec/check-result-v1.md.
 id: correctness/chain
-versions: ["3.5", "4.1"]
+versions: ["3.0", "3.5", "4.1"]
 cites:
   - page: openssl-verify
     section: OPTIONS
     option: -untrusted
+  - page: openssl-verify
+    section: OPTIONS
+    option: -CAfile
 inputs:
   root: root.pem
   intermediate: int.pem
   leaf: leaf.pem
 checks:
   - id: supplied-intermediate
-    argv: [openssl, verify, -CAfile, "{root}", -untrusted, "{intermediate}", "{leaf}"]
+    argv: [openssl, verify, -CAfile, "{root}", -no-CApath, -no-CAstore, -untrusted, "{intermediate}", "--", "{leaf}"]
     expect:
       outcome: valid
       exit_code: 0
   - id: omitted-intermediate
-    argv: [openssl, verify, -CAfile, "{root}", "{leaf}"]
+    argv: [openssl, verify, -CAfile, "{root}", -no-CApath, -no-CAstore, "--", "{leaf}"]
     expect:
       outcome: invalid
       reason: unable_to_get_local_issuer
-# Missing inputs and execution errors cannot satisfy either assertion.
+# Missing inputs, private keys, container errors, and unrecognized exits cannot satisfy either assertion.

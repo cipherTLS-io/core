@@ -61,6 +61,17 @@ impl Limits {
         }
     }
 
+    /// M0 chain verification limits: supports real root CA bundles and PQC (ML-DSA/SLH-DSA) chains.
+    pub const fn m0_chain() -> Self {
+        Self {
+            max_input_bytes: 524_288,
+            max_stdout_bytes: 16_384,
+            max_stderr_bytes: 32_768,
+            exec_timeout_ms: 10_000,
+            max_reference_fetch_bytes: 262_144,
+        }
+    }
+
     pub fn to_json_value(&self) -> JsonValue {
         let mut m = BTreeMap::new();
         m.insert(

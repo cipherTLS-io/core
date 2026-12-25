@@ -2,9 +2,10 @@
 
 use std::env;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -19,12 +20,18 @@ use crate::reference::ReferenceStore;
 
 pub const TASK_CERTIFICATE_EXPIRY: &str = "certificate.expiry";
 
-/// Collect names (NEVER values) of any `OPENSSL_*` environment overrides in the current process.
+/// Collect names (NEVER values) of any OpenSSL environment overrides (`openssl-env(7)`)
+/// active in the current process.
 pub fn collect_openssl_env_override_names() -> Vec<String> {
     let mut names: Vec<String> = env::vars_os()
         .filter_map(|(k, _)| {
             let s = k.to_string_lossy();
-            if s.starts_with("OPENSSL_") {
+            if s.starts_with("OPENSSL_")
+                || matches!(
+                    s.as_ref(),
+                    "SSL_CERT_FILE" | "SSL_CERT_DIR" | "RANDFILE" | "CTLOG_FILE"
+                )
+            {
                 Some(s.into_owned())
             } else {
                 None
@@ -69,31 +76,68 @@ fn read_bounded<R: Read>(mut reader: R, limit: usize) -> (Vec<u8>, bool) {
     (out, truncated)
 }
 
-/// Spawn a binary directly with argv (no shell), scrubbed environment, bounded output, and timeout.
+/// Spawn a binary directly with argv (no shell), scrubbed environment (no HOME, no OPENSSL_*),
+/// bounded output, and timeout.
 pub(crate) fn run_bounded_argv(
     binary: &Path,
     args: &[&str],
     limits: &Limits,
 ) -> Result<BoundedOutput, String> {
+    run_bounded_argv_opts(binary, args, limits, &[], None)
+}
+
+/// Spawn a binary with bounded output and timeout while forwarding only an explicit allowlist
+/// of environment variable names (e.g., `DOCKER_HOST` for docker CLI, or `OPENSSL_CONF` for host probe).
+pub(crate) fn run_bounded_argv_allow_env(
+    binary: &Path,
+    args: &[&str],
+    limits: &Limits,
+    allowed_env: &[&str],
+) -> Result<BoundedOutput, String> {
+    run_bounded_argv_opts(binary, args, limits, allowed_env, None)
+}
+
+fn run_bounded_argv_opts(
+    binary: &Path,
+    args: &[&str],
+    limits: &Limits,
+    allowed_env: &[&str],
+    stdin_bytes: Option<&[u8]>,
+) -> Result<BoundedOutput, String> {
     let mut cmd = Command::new(binary);
     cmd.args(args)
-        .stdin(Stdio::null())
+        .stdin(if stdin_bytes.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env_clear();
 
-    // Pass only minimal deterministic environment (never OPENSSL_CONF / OPENSSL_MODULES / OPENSSL_ENGINES).
+    // Pass minimal deterministic environment (never host HOME or OPENSSL_* unless explicitly allowlisted).
     if let Ok(path) = env::var("PATH") {
         cmd.env("PATH", path);
     }
-    if let Ok(home) = env::var("HOME") {
-        cmd.env("HOME", home);
+    for key in allowed_env {
+        if let Ok(val) = env::var(key) {
+            cmd.env(key, val);
+        }
     }
     cmd.env("LC_ALL", "C");
 
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("spawn {}: {e}", binary.display()))?;
+
+    if let Some(bytes) = stdin_bytes {
+        if let Some(mut stdin_pipe) = child.stdin.take() {
+            let owned = bytes.to_vec();
+            thread::spawn(move || {
+                let _ = stdin_pipe.write_all(&owned);
+            });
+        }
+    }
 
     let stdout_pipe = child
         .stdout
@@ -132,8 +176,14 @@ pub(crate) fn run_bounded_argv(
         }
     };
 
-    let (stdout, stdout_truncated) = out_handle.join().unwrap_or_else(|_| (Vec::new(), false));
-    let (stderr, stderr_truncated) = err_handle.join().unwrap_or_else(|_| (Vec::new(), false));
+    // If timed out, do not block forever if a grandchild inherited stdout/stderr pipes.
+    let (stdout, stdout_truncated, stderr, stderr_truncated) = if timed_out {
+        (Vec::new(), false, Vec::new(), false)
+    } else {
+        let (o, ot) = out_handle.join().unwrap_or_else(|_| (Vec::new(), false));
+        let (e, et) = err_handle.join().unwrap_or_else(|_| (Vec::new(), false));
+        (o, ot, e, et)
+    };
 
     Ok(BoundedOutput {
         exit_code,
@@ -145,7 +195,26 @@ pub(crate) fn run_bounded_argv(
     })
 }
 
+static STAGE_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Create a private `0700` temporary staging directory to eliminate file TOCTOU,
+/// `-flag` injection, and `OSSL_STORE` `:` URI confusion.
+pub(crate) fn create_private_stage_dir(prefix: &str) -> Result<PathBuf, String> {
+    let n = STAGE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = env::temp_dir().join(format!("ciphertls-{prefix}-{}-{n}", std::process::id()));
+    fs::create_dir_all(&dir).map_err(|e| format!("create stage dir: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    }
+    Ok(dir)
+}
+
 /// Parse the first line of `openssl version -a` into `(implementation, version)`.
+///
+/// Accepts official OpenSSL 3.x/4.x releases, pre-releases (`-dev`, `-alpha1`, `-beta1`, `-rc1`),
+/// distro/FIPS/QUIC tags (`-fips`, `+quic`), and legacy `1.1.1w` patch letters.
 pub fn parse_openssl_version_line(first_line: &str) -> (String, String) {
     let trimmed = first_line.trim();
     let mut parts = trimmed.split_whitespace();
@@ -155,19 +224,42 @@ pub fn parse_openssl_version_line(first_line: &str) -> (String, String) {
     let Some(ver_tok) = parts.next() else {
         return ("unknown".to_string(), "unknown".to_string());
     };
-    if (impl_tok == "OpenSSL" || impl_tok == "LibreSSL") && is_semver_like(ver_tok) {
+    if (impl_tok == "OpenSSL" || impl_tok == "LibreSSL") && is_openssl_version_token(ver_tok) {
         (impl_tok.to_string(), ver_tok.to_string())
     } else {
         ("unknown".to_string(), "unknown".to_string())
     }
 }
 
-fn is_semver_like(tok: &str) -> bool {
-    let parts: Vec<&str> = tok.split('.').collect();
-    parts.len() == 3
-        && parts
-            .iter()
-            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+/// Parse `(Library: OpenSSL <version> ...)` from `openssl version -a` line 1 when present.
+pub fn parse_openssl_library_version(first_line: &str) -> Option<(String, String)> {
+    let idx = first_line.find("(Library:")?;
+    let after = first_line[idx + "(Library:".len()..].trim_start();
+    let inner = after.split(')').next()?.trim();
+    let (imp, ver) = parse_openssl_version_line(inner);
+    if imp == "unknown" {
+        None
+    } else {
+        Some((imp, ver))
+    }
+}
+
+fn is_openssl_version_token(tok: &str) -> bool {
+    // Strip optional suffix after '-' or '+' (e.g. -fips, -dev, -alpha1, +quic)
+    let base = tok.split(['-', '+']).next().unwrap_or("");
+    let parts: Vec<&str> = base.split('.').collect();
+    if parts.len() != 3 {
+        return false;
+    }
+    let p0_ok = !parts[0].is_empty() && parts[0].bytes().all(|b| b.is_ascii_digit());
+    let p1_ok = !parts[1].is_empty() && parts[1].bytes().all(|b| b.is_ascii_digit());
+    // Allow trailing ASCII letter for 1.1.1w / 1.0.2u legacy versions
+    let p2_digits = parts[2].trim_end_matches(|c: char| c.is_ascii_lowercase());
+    let p2_ok = !p2_digits.is_empty() && p2_digits.bytes().all(|b| b.is_ascii_digit());
+    let suffix_ok = tok
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+' | b'_'));
+    p0_ok && p1_ok && p2_ok && suffix_ok
 }
 
 /// Probe an explicitly selected OpenSSL executable and check it against `store`.
@@ -303,6 +395,7 @@ pub fn probe_binary(binary_path: &Path, store: &ReferenceStore, limits: &Limits)
 #[derive(Debug, Clone)]
 pub(crate) struct InputCheck {
     pub(crate) sha256: String,
+    pub(crate) bytes: Vec<u8>,
 }
 
 #[derive(Debug, Clone)]
@@ -372,22 +465,29 @@ pub(crate) fn precheck_cert_input(
         });
     }
 
-    if !text.contains("-----BEGIN CERTIFICATE-----") {
+    if !has_cert_pem_header(&text) {
         return Err(InputError {
             kind: "invalid_input",
             diagnostic: "input does not contain a PEM CERTIFICATE header".to_string(),
         });
     }
 
-    Ok(InputCheck {
-        sha256: sha256_hex(&bytes),
-    })
+    let sha256 = sha256_hex(&bytes);
+    Ok(InputCheck { sha256, bytes })
+}
+
+fn has_cert_pem_header(text: &str) -> bool {
+    text.contains("-----BEGIN CERTIFICATE-----")
+        || text.contains("-----BEGIN TRUSTED CERTIFICATE-----")
+        || text.contains("-----BEGIN X509 CERTIFICATE-----")
 }
 
 fn contains_private_key_marker(text: &str) -> bool {
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("-----BEGIN ") && trimmed.contains("PRIVATE KEY-----") {
+        if (trimmed.starts_with("-----BEGIN ") || trimmed.starts_with("---- BEGIN "))
+            && trimmed.contains("PRIVATE KEY")
+        {
             return true;
         }
     }
@@ -479,15 +579,19 @@ fn days_in_month(year: u32, month: u32) -> u32 {
 }
 
 /// Sanitize OpenSSL stderr so no PEM base64 lines or private-key bytes can ever appear in diagnostics.
+/// Uses UTF-8 character-boundary-safe truncation so accented/CJK Subject DNs never panic.
 pub(crate) fn sanitize_stderr(stderr_bytes: &[u8]) -> String {
     let raw = String::from_utf8_lossy(stderr_bytes);
     let mut kept = Vec::new();
-    for line in raw.lines().take(6) {
+    for line in raw.lines().take(12) {
         let t = line.trim();
         if t.is_empty()
             || t.contains("PRIVATE KEY")
             || t.contains("BEGIN CERTIFICATE")
-            || (t.len() >= 40
+            || t.contains("BEGIN TRUSTED CERTIFICATE")
+            || t.contains("BEGIN X509 CERTIFICATE")
+            || (t.len() >= 16
+                && !t.contains(' ')
                 && t.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')))
         {
@@ -496,11 +600,18 @@ pub(crate) fn sanitize_stderr(stderr_bytes: &[u8]) -> String {
         kept.push(t);
     }
     let joined = kept.join(" | ");
-    if joined.len() > 240 {
-        format!("{}...", &joined[..240])
-    } else {
-        joined
+    truncate_utf8_bytes(&joined, 240)
+}
+
+fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
     }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &s[..end])
 }
 
 /// Prepare a deterministic execution plan for `certificate.expiry` without running OpenSSL x509.
@@ -658,13 +769,102 @@ pub fn run_expiry(
         }
     }
 
-    let resolved_bin = PathBuf::from(&plan.provenance.binary_path);
-    let cert_arg = cert_path.to_string_lossy().into_owned();
-    let out = match run_bounded_argv(
+    let resolved_bin = match fs::canonicalize(binary_path) {
+        Ok(p) => p,
+        Err(e) => {
+            return CompanionResult {
+                schema: SCHEMA_COMPANION_RESULT.to_string(),
+                execution: ExecutionInfo {
+                    status: "error".to_string(),
+                    exit_code: -1,
+                    error_kind: "exec_failed".to_string(),
+                    diagnostic: format!("canonicalize binary: {e}"),
+                },
+                observation: None,
+                assertion: "none".to_string(),
+                provenance: plan.provenance,
+                reference_status: plan.reference_status,
+            };
+        }
+    };
+    // Re-read validated bytes and verify hash matches plan before staging into private 0700 dir (zero TOCTOU).
+    let input = match precheck_cert_input(cert_path, limits) {
+        Ok(inp) if inp.sha256 == plan.provenance.input_sha256 => inp,
+        Ok(_) => {
+            return CompanionResult {
+                schema: SCHEMA_COMPANION_RESULT.to_string(),
+                execution: ExecutionInfo {
+                    status: "not_run".to_string(),
+                    exit_code: -1,
+                    error_kind: "stale_plan".to_string(),
+                    diagnostic: "certificate content changed between precheck and execution"
+                        .to_string(),
+                },
+                observation: None,
+                assertion: "none".to_string(),
+                provenance: plan.provenance,
+                reference_status: plan.reference_status,
+            };
+        }
+        Err(err) => {
+            return CompanionResult {
+                schema: SCHEMA_COMPANION_RESULT.to_string(),
+                execution: ExecutionInfo {
+                    status: "error".to_string(),
+                    exit_code: -1,
+                    error_kind: err.kind.to_string(),
+                    diagnostic: err.diagnostic,
+                },
+                observation: None,
+                assertion: "none".to_string(),
+                provenance: plan.provenance,
+                reference_status: plan.reference_status,
+            };
+        }
+    };
+    let stage_dir = match create_private_stage_dir("expiry") {
+        Ok(d) => d,
+        Err(e) => {
+            return CompanionResult {
+                schema: SCHEMA_COMPANION_RESULT.to_string(),
+                execution: ExecutionInfo {
+                    status: "error".to_string(),
+                    exit_code: -1,
+                    error_kind: "exec_failed".to_string(),
+                    diagnostic: e,
+                },
+                observation: None,
+                assertion: "none".to_string(),
+                provenance: plan.provenance,
+                reference_status: plan.reference_status,
+            };
+        }
+    };
+    let staged_cert = stage_dir.join("cert.pem");
+    if let Err(e) = fs::write(&staged_cert, &input.bytes) {
+        let _ = fs::remove_dir_all(&stage_dir);
+        return CompanionResult {
+            schema: SCHEMA_COMPANION_RESULT.to_string(),
+            execution: ExecutionInfo {
+                status: "error".to_string(),
+                exit_code: -1,
+                error_kind: "exec_failed".to_string(),
+                diagnostic: format!("stage cert failed: {e}"),
+            },
+            observation: None,
+            assertion: "none".to_string(),
+            provenance: plan.provenance,
+            reference_status: plan.reference_status,
+        };
+    }
+    let cert_arg = staged_cert.to_string_lossy().into_owned();
+    let out_res = run_bounded_argv(
         &resolved_bin,
         &["x509", "-in", &cert_arg, "-noout", "-enddate"],
         limits,
-    ) {
+    );
+    let _ = fs::remove_dir_all(&stage_dir);
+    let out = match out_res {
         Ok(o) => o,
         Err(e) => {
             return CompanionResult {
