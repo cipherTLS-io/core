@@ -68,18 +68,31 @@ Host: macOS (`darwin/arm64`), OpenSSL `4.1.1` (`/opt/homebrew/bin/openssl`), App
     - `explain --from-result` resolves strictly from the pinned corpus for the result's execution
       release (ignoring any tampered embedded citation text).
 
-## 4. Container runtime status (`M0.1`)
+## 4. Container runtime verification (`M0.1` — verified live 2026-12-25)
 
-- `images/openssl-3.5/Containerfile` (`openssl-3.5.9`) and `images/openssl-4.1/Containerfile`
-  (`openssl-4.1.1`) compile with `--libdir=lib -Wl,-rpath,/opt/openssl/lib`, `make install_sw install_ssldirs`,
-  strip headers/static archives, and verify `openssl version -a` as non-root `USER 10001:10001`
-  under `pipefail`.
-- `ciphertls-core check chain --image <ref>` resolves image digest first (avoiding mutable-tag
-  TOCTOU), enforces identical fail-closed OpenSSL + corpus checks as host mode, mounts staged inputs
-  via `--mount type=bind,source=...,target=/work,readonly`, runs with `--network=none --read-only
-  --cap-drop=ALL --security-opt=no-new-privileges:true --user 10001:10001 --pids-limit=64 --memory=128m --cpus=1`,
-  and cleans up timed-out containers with `docker rm -f`.
-- **Not run yet:** Docker Desktop daemon was not running on this workstation (`Cannot connect to the
-  Docker daemon`), so live `docker build` timings and image digests are not yet recorded. `core`
-  `M0.1` remains `in_progress` and `hack/acceptance/phases.json` keeps `M0` `skeleton: true` until
-  both images are built and verified against a running container daemon.
+- Both `images/openssl-3.5/Containerfile` and `images/openssl-4.1/Containerfile` pin their base
+  image to `debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c`,
+  verify exact upstream Git commits before compiling with `--libdir=lib -Wl,-rpath,/opt/openssl/lib`
+  and `make install_sw install_ssldirs`, strip headers/static archives, and verify `openssl version -a`
+  as non-root `USER 10001:10001` under `pipefail`.
+- **Verified live builds (`linux/arm64`, Docker `29.10.2`, 2026-12-25):**
+
+| Image tag | Upstream commit | Build time | Recorded image digest (`Id`) | Size | Verified `version -a` |
+|---|---|---|---|---|---|
+| `ciphertls-openssl:3.5.9` | `45e844fa2a14ec92d146bd8f5778ac130b6625fb` | `~52s` | `sha256:f0ddbd15e4e7330ae70a2b252635fedd32b5f53ca393dc696ed646d71777ba96` | `149.9 MB` | `OpenSSL 3.5.9 29 Sep 2026` |
+| `ciphertls-openssl:4.1.1` | `e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39` | `49s` | `sha256:8405297b1dc0a962b9c136e4c34e18c37241f668618e5d5a69eb706a949bc18b` | `150.1 MB` | `OpenSSL 4.1.1 1 Dec 2026` |
+
+- **Verified live `ciphertls-core check chain --image` runs (both images):**
+  - Executed via digest (`resolved_digest`, no mutable-tag TOCTOU) with `--network=none --read-only
+    --cap-drop=ALL --security-opt=no-new-privileges:true --user 10001:10001 --pids-limit=64
+    --memory=128m --cpus=1 --mount type=bind,source=<0700_stage>,target=/work,readonly`.
+  - `ciphertls-openssl:3.5.9`: complete chain -> `execution=completed (0)`, `observation=valid (ok)`,
+    `assertion=met`; omitted intermediate -> `execution=completed (2)`,
+    `observation=invalid (unable_to_get_local_issuer)`, `assertion=met`, citing
+    `openssl-3.5.9@45e844fa` `-untrusted` (`lines 111-116`) & `-CAfile` (`lines 137-141`).
+  - `ciphertls-openssl:4.1.1`: complete chain -> `execution=completed (0)`, `observation=valid (ok)`,
+    `assertion=met`; omitted intermediate -> `execution=completed (2)`,
+    `observation=invalid (unable_to_get_local_issuer)`, `assertion=met`, citing
+    `openssl-4.1.1@e6d19b7e` `-untrusted` (`lines 110-115`) & `-CAfile` (`lines 126-130`).
+- Container failures (nonexistent image or stopped daemon) remain verified to yield
+  `execution=error`, `observation=unknown`, `assertion=not_evaluated`.

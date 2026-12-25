@@ -5,18 +5,14 @@ This page states what `ciphertls-io/core` **cannot** do, **deliberately does not
 
 ## Current maturity (verified 2026-12-25)
 
-- **Implemented & gate-verified (`M6` + optional `M7`, Rust core + zero-CGo Go SDK):**
+- **Implemented & gate-verified (`M6`, optional `M7`, and `M0`):**
   `ciphertls-core` (zero external Rust crates) and `github.com/ciphertls-io/core/bindings/go`
-  (`CGO_ENABLED=0`) pass `sh hack/ci.sh`, `python3 -B hack/acceptance.py --phase M6`, and
-  `--phase M7`.
-- **Implemented & host-verified (`M0.0`, `M0.2`, `M0.3` host mode, `M0.4`):** Expanded upstream
-  OpenSSL POD corpus (`3.0.22` LTS, `3.5.9` LTS, `4.1.1`) compiled into the binary, `corpus diff`,
-  multi-stack `host probe --all`, `check chain` (`check-result/v1`), and release-bound `explain`
-  (`explain-result/v1`) are implemented and tested.
-- **Not yet completed (`M0.1`/`M0.5`, `M1`, `M2`):**
-  - `images/openssl-3.5/Containerfile` and `images/openssl-4.1/Containerfile` are authored, but
-    live `docker build` digests have **not** been executed against a running container daemon yet;
-    `core` `M0` intentionally remains `skeleton: true` in `hack/acceptance/phases.json`.
+  (`CGO_ENABLED=0`) pass `sh hack/ci.sh`, `python3 -B hack/acceptance.py --phase M6`, `--phase M7`,
+  and `CIPHERTLS_REQUIRE_DOCKER=1 python3 -B hack/acceptance.py --phase M0` (expanded `3.0.22` LTS,
+  `3.5.9` LTS, and `4.1.1` POD corpus embedded in the binary, `corpus diff`, `host probe --all`,
+  host + pinned-container `check chain`, and release-bound `explain`).
+- **Not yet completed (`M1`, `M2`, prebuilt binaries):**
+  - Full-corpus nightly refresh (`M1`) and stabilized post-M0 API freeze (`M2`) remain pending.
   - No prebuilt release binaries are published; build from source with Rust + Go.
   - `reference refresh` currently operates on local candidate files (`--candidate`) or simulated
     errors; no live upstream network fetcher is bundled in `ciphertls-core`.

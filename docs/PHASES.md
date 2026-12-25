@@ -1,7 +1,7 @@
 ---
 repo: core
 schema: phases/v1
-current_phase: M0
+current_phase: M1
 updated: 2026-12-25
 updated_by: veronaimars
 phases:
@@ -115,25 +115,27 @@ phases:
             desc: "Replace hack/acceptance/m7.sh with actual comparison evidence; document keep, revise or drop decision before treating NL as a product feature"
   - id: M0
     title: "Walking skeleton — one man page by tag, indexed and diffed; one check in a pinned container; the host probed (design §7)"
-    status: in_progress
+    status: done
+    completed: 2026-12-25
     depends_on: [M6]
     subphases:
       - id: M0.0
         title: "Spike — copy one man page by tag, index it, run one check in a container (design §4)"
         status: done
-        completed: 2026-12-05
+        completed: 2026-12-25
         deliverables:
           - id: M0.0-d1
             done: true
-            proof: "docs/findings-m0.md records POD-to-index shape, live OpenSSL 4.1.1 verify isolation flags and streams, host probe results, and honest container daemon status"
+            proof: "docs/findings-m0.md records expanded POD-to-index shape, live 3.5.9 (52s) & 4.1.1 (49s) container builds and image digests, and check-result/v1 contract"
             desc: "docs/findings-m0.md records the POD-to-index shape, container build time, and the check output contract"
       - id: M0.1
         title: "Release images (design §4 Images)"
-        status: in_progress
+        status: done
+        completed: 2026-12-25
         deliverables:
           - id: M0.1-d1
-            done: false
-            proof: "images/openssl-3.5/Containerfile (openssl-3.5.9 @ 45e844fa) and images/openssl-4.1/Containerfile (openssl-4.1.1 @ e6d19b7e) authored with commit verification and non-root UID 10001; live docker build pending Docker daemon"
+            done: true
+            proof: "images/openssl-3.5 (sha256:f0ddbd15..., OpenSSL 3.5.9) and images/openssl-4.1 (sha256:8405297b..., OpenSSL 4.1.1) built from pinned debian:bookworm-slim@sha256:8fc23199... and verified with --network=none --read-only --cap-drop=ALL"
             desc: "images/openssl-3.5 and images/openssl-4.1 build from the tagged OpenSSL source; `openssl version` inside each prints the pinned release"
       - id: M0.2
         title: "Corpus and diff for one command (design §5.1, §5.2)"
@@ -150,25 +152,26 @@ phases:
             desc: "`ciphertls-core corpus diff 3.5 4.1 openssl-verify` lists added, removed, and canonically changed options"
       - id: M0.3
         title: "One check in a container (design §5.3, §5.4)"
-        status: in_progress
+        status: done
+        completed: 2026-12-25
         deliverables:
           - id: M0.3-d1
             done: true
-            proof: "crates/ciphertls-core/src/check.rs + spec/check-result-v1.md + ciphertls-core check chain / explain; verified live via TestM0_ChainVerificationAndAssertions (host_binary OpenSSL 4.1.1 + container-failure refusal + LibreSSL fail-closed)"
+            proof: "crates/ciphertls-core/src/check.rs + spec/check-result-v1.md + ciphertls-core check chain / explain; verified live via TestM0_ChainVerificationAndAssertions and pinned containers ciphertls-openssl:3.5.9 & 4.1.1"
             desc: "Run the chain rule with named artifact bindings in exact pinned images or explicit host binaries; emit separate execution, observation and assertion states with the provenance and citation contract of design §5.4"
           - id: M0.3-d2
             done: true
-            proof: "bindings/go CheckChain, ExplainOption, ExplainFromResult, DecodeCheckResult (rejects check-result/v99 fail-closed)"
+            proof: "bindings/go CheckChain, ExplainOption, ExplainFromResult, DecodeCheckResult (enforces schema & execution/observation/assertion invariants fail-closed)"
             desc: "Expose the narrow provisional Go API to both consumers; reject unsupported result schema versions and document the reviewed core revision used by each"
         acceptance:
           - id: M0.3-a1
-            met: false
-            proof: "Host-pinned OpenSSL 4.1.1 + container-failure refusal verified in TestM0_ChainVerificationAndAssertions; exact release-image container pass awaits M0.1 Docker daemon build"
+            met: true
+            proof: "CIPHERTLS_REQUIRE_DOCKER=1 python3 -B hack/acceptance.py --phase M0 (PASS 2026-12-25 against ciphertls-openssl:3.5.9 & 4.1.1)"
             check: "Fresh clone and exact release images: complete chain verifies; omitted intermediate produces the intended invalid-chain reason; missing file and sandbox errors never satisfy the negative assertion; result records exact provenance and citation"
             method: e2e
           - id: M0.3-a2
             met: true
-            proof: "TestM0_ChainVerificationAndAssertions + cargo test --workspace (verified check-result/v99 rejection, 3.5.9 explanation pinned despite 4.1.1 host, zero private-key byte leakage)"
+            proof: "TestM0_ChainVerificationAndAssertions + cargo test --workspace (verified check-result/v99 & invariant rejection, 3.5.9 explanation pinned despite 4.1.1 host, zero private-key byte leakage)"
             check: "Reference consumer fixtures accept the versioned result and reject unsupported schemas; mismatched host release does not alter its citation; default logs/results contain no sensitive fixture bytes"
             method: integration
       - id: M0.4
@@ -182,10 +185,12 @@ phases:
             desc: "`ciphertls-core host probe --all` prints the stack identity JSON of design §5.0 on this Mac (LibreSSL at /usr/bin, OpenSSL from Homebrew, Python, Node, curl each read the way they report it); mismatches are listed as facts"
       - id: M0.5
         title: "gate"
-        status: todo
+        status: done
+        completed: 2026-12-25
         deliverables:
           - id: M0.5-d1
-            done: false
+            done: true
+            proof: "hack/acceptance/m0.sh + hack/acceptance/phases.json (skeleton: false); sh hack/ci.sh and CIPHERTLS_REQUIRE_DOCKER=1 python3 -B hack/acceptance.py --phase M0 PASS"
             desc: "hack/acceptance/m0.sh replaces the skeleton; phases.json flips skeleton to false in the same change"
   - id: M1
     title: "The whole corpus, rebuilt nightly"
@@ -248,7 +253,7 @@ skeleton for the real acceptance script. Deliverable ids are `M<N>.<k>-d<j>`, ac
 > Phase IDs are permanent identifiers (never renumbered once cited in issues and decision records).
 > Under [DR-008](decisions/DR-008-companion-first.md), delivery order is **`M6` (`v0.1` companion
 > foundation) → optional `M7` (NL router eval) → `M0`–`M2` (later container engine & corpus)**.
-> `M6` (`M6.0`–`M6.4`) and optional `M7` (`M7.0`–`M7.2`) are ✅ done (`hack/acceptance/m6.sh`, `hack/acceptance/m7.sh`); `M0` is 🟡 in progress (`M0.0`, `M0.2`, `M0.4`, and host-pinned `M0.3` verified; `M0.1` Docker builds and `M0.5` gate pending a container daemon); `M1`–`M2` remain ⬜ todo.
+> `M6` (`M6.0`–`M6.4`), optional `M7` (`M7.0`–`M7.2`), and `M0` (`M0.0`–`M0.5`, host + pinned `3.5.9`/`4.1.1` containers) are ✅ done (`hack/acceptance/{m6,m7,m0}.sh`); `M1`–`M2` remain ⬜ todo.
 
 ## Mirror
 
