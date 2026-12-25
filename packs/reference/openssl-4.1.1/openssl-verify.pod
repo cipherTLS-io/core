@@ -1,5 +1,11 @@
 =pod
-{- OpenSSL::safe::output_do_not_edit_headers(); -}
+=pod
+
+=begin comment
+
+Expanded from unmodified upstream openssl-verify.pod.in + doc/perlvars.pm (openssl-4.1.1 @ e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39)
+
+=end comment
 
 =head1 NAME
 
@@ -16,10 +22,47 @@ B<openssl> B<verify>
 [B<-trusted> I<filename>|I<uri>]
 [B<-untrusted> I<filename>|I<uri>]
 [B<-vfyopt> I<nm>:I<v>]
-{- $OpenSSL::safe::opt_name_synopsis -}
-{- $OpenSSL::safe::opt_trust_synopsis -}
-{- $OpenSSL::safe::opt_v_synopsis -}
-{- $OpenSSL::safe::opt_provider_synopsis -}
+[B<-nameopt> I<option>]
+[B<-CAfile> I<file>]
+[B<-no-CAfile>]
+[B<-CApath> I<dir>]
+[B<-no-CApath>]
+[B<-CAstore> I<uri>]
+[B<-no-CAstore>]
+[B<-allow_proxy_certs>]
+[B<-attime> I<timestamp>]
+[B<-no_check_time>]
+[B<-check_ss_sig>]
+[B<-crl_check>]
+[B<-crl_check_all>]
+[B<-explicit_policy>]
+[B<-extended_crl>]
+[B<-ignore_critical>]
+[B<-inhibit_any>]
+[B<-inhibit_map>]
+[B<-partial_chain>]
+[B<-policy> I<arg>]
+[B<-policy_check>]
+[B<-policy_print>]
+[B<-purpose> I<purpose>]
+[B<-suiteB_128>]
+[B<-suiteB_128_only>]
+[B<-suiteB_192>]
+[B<-trusted_first>]
+[B<-no_alt_chains>]
+[B<-use_deltas>]
+[B<-auth_level> I<num>]
+[B<-verify_depth> I<num>]
+[B<-verify_email> I<email>]
+[B<-verify_hostname> I<hostname>]
+[B<-verify_ip> I<ip>]
+[B<-verify_name> I<name>]
+[B<-x509_strict>]
+[B<-issuer_checks>]
+[B<-provider> I<name>]
+[B<-provider-path> I<path>]
+[B<-provparam> I<[name:]key=value>]
+[B<-propquery> I<propq>]
 [B<-->]
 [I<certificate> ...]
 
@@ -75,13 +118,37 @@ sources.
 Pass options to the signature algorithm during verify operations.
 Names and values of these options are algorithm-specific.
 
-{- $OpenSSL::safe::opt_name_item -}
+=item B<-nameopt> I<option>
 
-{- $OpenSSL::safe::opt_trust_item -}
+This specifies how the subject or issuer names are displayed.
+See L<openssl-namedisplay-options(1)> for details.
 
-{- $OpenSSL::safe::opt_v_item -}
+=item B<-CAfile> I<file>, B<-no-CAfile>, B<-CApath> I<dir>, B<-no-CApath>,
+B<-CAstore> I<uri>, B<-no-CAstore>
 
-{- $OpenSSL::safe::opt_provider_item -}
+See L<openssl-verification-options(1)/Trusted Certificate Options> for details.
+
+=item B<-allow_proxy_certs>, B<-attime>, B<-no_check_time>,
+B<-check_ss_sig>, B<-crl_check>, B<-crl_check_all>,
+B<-explicit_policy>, B<-extended_crl>, B<-ignore_critical>, B<-inhibit_any>,
+B<-inhibit_map>, B<-no_alt_chains>, B<-partial_chain>, B<-policy>,
+B<-policy_check>, B<-policy_print>, B<-purpose>, B<-suiteB_128>,
+B<-suiteB_128_only>, B<-suiteB_192>, B<-trusted_first>, B<-use_deltas>,
+B<-auth_level>, B<-verify_depth>, B<-verify_email>, B<-verify_hostname>,
+B<-verify_ip>, B<-verify_name>, B<-x509_strict> B<-issuer_checks>
+
+Set various options of certificate chain verification.
+See L<openssl-verification-options(1)/Verification Options> for details.
+
+=item B<-provider> I<name>
+
+=item B<-provider-path> I<path>
+
+=item B<-provparam> I<[name:]key=value>
+
+=item B<-propquery> I<propq>
+
+See L<openssl(1)/Provider Options>, L<provider(7)>, and L<property(7)>.
 
 =item B<-->
 

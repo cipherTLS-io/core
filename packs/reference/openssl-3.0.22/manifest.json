@@ -1,0 +1,44 @@
+{
+  "schema": "reference-pack/v1",
+  "pack_id": "openssl-3.0.22",
+  "implementation": "OpenSSL",
+  "version": "3.0.22",
+  "source_release": "openssl-3.0.22",
+  "source_tag_sha": "796bf79d411d6d9b261e1f354a2e69a12716ea95",
+  "source_commit": "a279090b9cd6b682a5a178410765a63e619fa2d9",
+  "last_checked_utc": "2026-12-25T07:30:00Z",
+  "refresh_error": "",
+  "pages": [
+    {
+      "page": "openssl-x509",
+      "file": "openssl-x509.pod",
+      "source_url": "https://raw.githubusercontent.com/openssl/openssl/a279090b9cd6b682a5a178410765a63e619fa2d9/doc/man1/openssl-x509.pod.in",
+      "source_sha256": "0d9df61725c79c2dc74e743fd6e2500f95a4db92e7fc1cc55211e9560bfaa26a",
+      "sections": [
+        {
+          "name": "-enddate",
+          "locator": "openssl-x509:-enddate",
+          "sha256": "37a73615eb77f87df23c4b49e24cfea8bf29451cbd7ba4675b3c9c53ae9ae461",
+          "affected_workflows": [
+            "certificate.expiry"
+          ]
+        },
+        {
+          "name": "-modulus",
+          "locator": "openssl-x509:-modulus",
+          "sha256": "c5ce2200925253cf5b59576269cdbc0796d167d21419c9a53ba495d3fffc56ca",
+          "affected_workflows": [
+            "key.modulus_legacy"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "openssl-verify",
+      "file": "openssl-verify.pod",
+      "source_url": "https://raw.githubusercontent.com/openssl/openssl/a279090b9cd6b682a5a178410765a63e619fa2d9/doc/man1/openssl-verify.pod.in",
+      "source_sha256": "830c686067d805b3fdc6c52fc2cb0ee78915200750b84d6fd2cd7f45800116a4",
+      "sections": []
+    }
+  ]
+}

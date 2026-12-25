@@ -1,5 +1,11 @@
 =pod
-{- OpenSSL::safe::output_do_not_edit_headers(); -}
+=pod
+
+=begin comment
+
+Expanded from unmodified upstream openssl-req.pod.in + doc/perlvars.pm (openssl-3.5.9 @ 45e844fa2a14ec92d146bd8f5778ac130b6625fb)
+
+=end comment
 
 =head1 NAME
 
@@ -57,9 +63,14 @@ B<openssl> B<req>
 [B<-batch>]
 [B<-verbose>]
 [B<-quiet>]
-{- $OpenSSL::safe::opt_name_synopsis -}
-{- $OpenSSL::safe::opt_r_synopsis -}
-{- $OpenSSL::safe::opt_engine_synopsis -}{- $OpenSSL::safe::opt_provider_synopsis -}
+[B<-nameopt> I<option>]
+[B<-rand> I<files>]
+[B<-writerand> I<file>]
+[B<-engine> I<id>]
+[B<-provider> I<name>]
+[B<-provider-path> I<path>]
+[B<-provparam> I<[name:]key=value>]
+[B<-propquery> I<propq>]
 
 =head1 DESCRIPTION
 
@@ -454,13 +465,29 @@ during key generation are suppressed).
 Specifies an engine (by its unique I<id> string) which would be used
 for key generation operations.
 
-{- $OpenSSL::safe::opt_name_item -}
+=item B<-nameopt> I<option>
 
-{- $OpenSSL::safe::opt_r_item -}
+This specifies how the subject or issuer names are displayed.
+See L<openssl-namedisplay-options(1)> for details.
 
-{- $OpenSSL::safe::opt_engine_item -}
+=item B<-rand> I<files>, B<-writerand> I<file>
 
-{- $OpenSSL::safe::opt_provider_item -}
+See L<openssl(1)/Random State Options> for details.
+
+=item B<-engine> I<id>
+
+See L<openssl(1)/Engine Options>.
+This option is deprecated.
+
+=item B<-provider> I<name>
+
+=item B<-provider-path> I<path>
+
+=item B<-provparam> I<[name:]key=value>
+
+=item B<-propquery> I<propq>
+
+See L<openssl(1)/Provider Options>, L<provider(7)>, and L<property(7)>.
 
 =back
 

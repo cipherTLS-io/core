@@ -19,15 +19,26 @@
           "name": "-enddate",
           "locator": "openssl-x509:-enddate",
           "sha256": "37a73615eb77f87df23c4b49e24cfea8bf29451cbd7ba4675b3c9c53ae9ae461",
-          "affected_workflows": ["certificate.expiry"]
+          "affected_workflows": [
+            "certificate.expiry"
+          ]
         },
         {
           "name": "-modulus",
           "locator": "openssl-x509:-modulus",
           "sha256": "c5ce2200925253cf5b59576269cdbc0796d167d21419c9a53ba495d3fffc56ca",
-          "affected_workflows": ["key.modulus_legacy"]
+          "affected_workflows": [
+            "key.modulus_legacy"
+          ]
         }
       ]
+    },
+    {
+      "page": "openssl-verify",
+      "file": "openssl-verify.pod",
+      "source_url": "https://raw.githubusercontent.com/openssl/openssl/e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39/doc/man1/openssl-verify.pod.in",
+      "source_sha256": "d3097a101e06af24c3efb29b846a9427a8e5a16e67d0d290060209c140810a44",
+      "sections": []
     }
   ]
 }

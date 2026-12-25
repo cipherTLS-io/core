@@ -1,0 +1,44 @@
+{
+  "schema": "reference-pack/v1",
+  "pack_id": "openssl-3.5.9",
+  "implementation": "OpenSSL",
+  "version": "3.5.9",
+  "source_release": "openssl-3.5.9",
+  "source_tag_sha": "d0ca66a1abe52545f14eca635c648932fcde5615",
+  "source_commit": "45e844fa2a14ec92d146bd8f5778ac130b6625fb",
+  "last_checked_utc": "2026-12-25T07:30:00Z",
+  "refresh_error": "",
+  "pages": [
+    {
+      "page": "openssl-x509",
+      "file": "openssl-x509.pod",
+      "source_url": "https://raw.githubusercontent.com/openssl/openssl/45e844fa2a14ec92d146bd8f5778ac130b6625fb/doc/man1/openssl-x509.pod.in",
+      "source_sha256": "87f67cdddb6282e6fef7f5967f9e7c7dd4469fd4c34d572d6a939b43e25975d8",
+      "sections": [
+        {
+          "name": "-enddate",
+          "locator": "openssl-x509:-enddate",
+          "sha256": "37a73615eb77f87df23c4b49e24cfea8bf29451cbd7ba4675b3c9c53ae9ae461",
+          "affected_workflows": [
+            "certificate.expiry"
+          ]
+        },
+        {
+          "name": "-modulus",
+          "locator": "openssl-x509:-modulus",
+          "sha256": "c5ce2200925253cf5b59576269cdbc0796d167d21419c9a53ba495d3fffc56ca",
+          "affected_workflows": [
+            "key.modulus_legacy"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "openssl-verify",
+      "file": "openssl-verify.pod",
+      "source_url": "https://raw.githubusercontent.com/openssl/openssl/45e844fa2a14ec92d146bd8f5778ac130b6625fb/doc/man1/openssl-verify.pod.in",
+      "source_sha256": "757cd01a9c646d2e5cb34d2fec99cf537befc67f93d0f03c29ad318c7435b5f2",
+      "sections": []
+    }
+  ]
+}

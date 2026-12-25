@@ -1,6 +1,7 @@
-repo    https://github.com/openssl/openssl
-tag     openssl-3.5.9
-tag_sha d0ca66a1abe52545f14eca635c648932fcde5615
-commit  45e844fa2a14ec92d146bd8f5778ac130b6625fb
-copied  2026-12-05T15:33:00Z
-paths   doc/man1/openssl-verify.pod.in doc/man1/openssl-x509.pod.in doc/man1/openssl-req.pod.in
+repo            https://github.com/openssl/openssl
+tag             openssl-3.5.9
+tag_sha         d0ca66a1abe52545f14eca635c648932fcde5615
+commit          45e844fa2a14ec92d146bd8f5778ac130b6625fb
+perlvars_sha256 4d74c9b5809ebe212148f6842cad38fd0771f89f28bff71e2ca0aa4655f37f48
+copied          2026-12-25T07:30:00Z
+paths           doc/man1/openssl-verify.pod doc/man1/openssl-x509.pod doc/man1/openssl-req.pod doc/man1/openssl-verification-options.pod

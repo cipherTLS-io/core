@@ -1,0 +1,7 @@
+repo            https://github.com/openssl/openssl
+tag             openssl-3.0.22
+tag_sha         796bf79d411d6d9b261e1f354a2e69a12716ea95
+commit          a279090b9cd6b682a5a178410765a63e619fa2d9
+perlvars_sha256 82251affd685b9cdd04ee3f2c7abfa193e166e17bbe4db9c0f70d72aeee03ac8
+copied          2026-12-25T07:30:00Z
+paths           doc/man1/openssl-verify.pod doc/man1/openssl-x509.pod doc/man1/openssl-req.pod doc/man1/openssl-verification-options.pod
