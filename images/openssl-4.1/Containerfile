@@ -3,7 +3,7 @@
 # Commit verified against corpus/4.1/SOURCE before compiling.
 # For reproducible builds, pass --build-arg BASE_IMAGE=debian:bookworm-slim@sha256:<digest>.
 
-ARG BASE_IMAGE=debian:bookworm-slim
+ARG BASE_IMAGE=debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 FROM ${BASE_IMAGE} AS builder
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
