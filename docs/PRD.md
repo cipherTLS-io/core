@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | Maintainer and requirements owner | veronaimars |
-| Status | companion-first direction selected; M6.0 spike in progress; technical targets unproved |
-| Version · date | v0.4 · 2026-11-24 |
-| Existing decisions | DR-001 independence; DR-002 language and shape; DR-003 repository boundaries and PRD placement; DR-004 retired-entry-point signpost; DR-008 companion-first delivery; DR-009 CipherTLS org (`ciphertls-io`) and rename |
+| Status | `M6` + optional `M7` verified (`core` + `aitls`); `aitls M0` verified; `core M0` host-pinned verified (`M0.1` Docker builds pending); `openssl-workshop` scaffold |
+| Version · date | v0.5 · 2026-12-25 |
+| Existing decisions | DR-001 independence; DR-002 language and shape; DR-003 repository boundaries and PRD placement; DR-004 retired-entry-point signpost; DR-008 companion-first delivery; DR-009 CipherTLS org (`ciphertls-io`) and rename; DR-010 Rust core + zero-CGo Go SDK |
 | Scope | Grounded OpenSSL companion first (`M6`), bounded NL evaluation (`M7`), later inspection/workshop (`M0`+); public requirements across `ciphertls-io/{core,aitls,openssl-workshop}` |
 
 This document defines the intended outcome. The [program map](program.md) identifies the owning
@@ -127,7 +127,7 @@ R-12–R-18 define the selected companion pilot. These are acceptance targets, n
   DR-002; repository ownership and public PRD under DR-003.
 - Assumptions to test: selected host builds can be mapped reliably; the later workshop audience
   can use the selected container environment. A host inspection is not a service-level diagnosis.
-- Current state: scaffolds and design records; no working product release or completed product milestone.
+- Current state: `core` (`M6`/`M7` verified, `M0` host-pinned verified, `M0.1` Docker builds pending) and `aitls` (`M6`/`M7`/`M0` verified) are implemented and tagged `v0.1.0` (source only; no prebuilt binaries); `openssl-workshop` remains a scaffold. See each repo's `docs/PHASES.md` and `docs/user/limitations.md`.
 
 ## 7. Open decisions
 
@@ -169,7 +169,7 @@ for proving the first companion task. They remain later possibilities, not relea
 | Claim | Label | Basis |
 |---|---|---|
 | Support differs from branch/tag presence | verified public source | Official downloads page, checked 2026-11-11 |
-| The three projects are scaffolds | verified checkout | Go entry points, pending M0 scripts, phase ledgers and setup reviews |
+| Current implementation maturity | verified local gates (`2026-12-25`) | `core` + `aitls` `sh hack/ci.sh` PASS (`M6`/`M7`, `aitls M0`); `core M0.1` Docker builds and `openssl-workshop` remain pending |
 | The former contracts conflict | verified document inspection | DR-007 identifies the conflicting design/phase statements |
 | Later chain journey is a useful learning/inspection boundary | proposed | Requested rework and the two products' common dependency; not user-research evidence |
 

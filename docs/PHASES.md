@@ -2,7 +2,7 @@
 repo: core
 schema: phases/v1
 current_phase: M0
-updated: 2026-12-05
+updated: 2026-12-25
 updated_by: veronaimars
 phases:
   - id: M6
@@ -142,11 +142,11 @@ phases:
         deliverables:
           - id: M0.2-d1
             done: true
-            proof: "corpus/{3.5,4.1}/SOURCE + doc/man1/openssl-{verify,x509,req}.pod.in (openssl-3.5.9 @ 45e844fa, openssl-4.1.1 @ e6d19b7e); crates/ciphertls-core/src/corpus.rs + ciphertls-core corpus index"
-            desc: "`ciphertls-core corpus index` indexes unmodified man1 PODs at each tag under corpus/<version>/ with SOURCE (tag, commit)"
+            proof: "corpus/{3.0,3.5,4.1}/SOURCE + expanded doc/man1/openssl-{verify,x509,req,verification-options}.pod (openssl-3.0.22 @ a279090b, openssl-3.5.9 @ 45e844fa, openssl-4.1.1 @ e6d19b7e, expanded via release doc/perlvars.pm); embedded in binary via embedded.rs"
+            desc: "`ciphertls-core corpus index` indexes expanded man1 PODs at each tag under corpus/<version>/ with SOURCE (tag, commit, perlvars_sha256)"
           - id: M0.2-d2
             done: true
-            proof: "ciphertls-core corpus diff 3.5 4.1 openssl-{verify,x509,req} + TestM0_CorpusDiff35vs41 (-keygen_engine removed in req, -multi added in x509, -vfyopt changed in verify)"
+            proof: "ciphertls-core corpus diff 3.5 4.1 openssl-{verify,x509,req} + TestM0_CorpusDiff35vs41 (-engine removed & 0 false alerts in verify; -engine/-keygen_engine removed in req; -multi added & -engine removed in x509)"
             desc: "`ciphertls-core corpus diff 3.5 4.1 openssl-verify` lists added, removed, and canonically changed options"
       - id: M0.3
         title: "One check in a container (design §5.3, §5.4)"
@@ -248,7 +248,7 @@ skeleton for the real acceptance script. Deliverable ids are `M<N>.<k>-d<j>`, ac
 > Phase IDs are permanent identifiers (never renumbered once cited in issues and decision records).
 > Under [DR-008](decisions/DR-008-companion-first.md), delivery order is **`M6` (`v0.1` companion
 > foundation) → optional `M7` (NL router eval) → `M0`–`M2` (later container engine & corpus)**.
-> `M6` (`M6.0`–`M6.4`) and optional `M7` (`M7.0`–`M7.2`) are ✅ done (`hack/acceptance/m6.sh`, `hack/acceptance/m7.sh`, 2026-12-05); later `M0`–`M2` remain ⬜ todo.
+> `M6` (`M6.0`–`M6.4`) and optional `M7` (`M7.0`–`M7.2`) are ✅ done (`hack/acceptance/m6.sh`, `hack/acceptance/m7.sh`); `M0` is 🟡 in progress (`M0.0`, `M0.2`, `M0.4`, and host-pinned `M0.3` verified; `M0.1` Docker builds and `M0.5` gate pending a container daemon); `M1`–`M2` remain ⬜ todo.
 
 ## Mirror
 
