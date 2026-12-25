@@ -174,8 +174,14 @@ pub fn route_candidate(query: &str) -> NLRoute {
         );
     }
 
-    // 3. Out-of-scope / trust-conflation guard (expiry is NEVER trust, revocation, keygen, decrypt, or network)
-    if let Some((why, hint)) = detect_out_of_scope(&lower) {
+    // 3. Out-of-scope / trust-conflation guard (strip extracted cert paths first so filenames
+    //    like `ca.pem` or `chain.pem` do not falsely trigger trust/chain rejection).
+    let certs = extract_cert_paths(trimmed);
+    let mut prose_lower = lower.clone();
+    for p in &certs {
+        prose_lower = prose_lower.replace(&p.to_ascii_lowercase(), " ");
+    }
+    if let Some((why, hint)) = detect_out_of_scope(&prose_lower) {
         return mk_route("unsupported", "", "", why, hint, "none");
     }
 
@@ -213,7 +219,7 @@ pub fn route_candidate(query: &str) -> NLRoute {
     }
 
     // 6. Expiry intent check
-    if !has_expiry_intent(&lower) {
+    if !has_expiry_intent(&prose_lower) {
         return mk_route(
             "unsupported",
             "",
@@ -224,8 +230,7 @@ pub fn route_candidate(query: &str) -> NLRoute {
         );
     }
 
-    // 7. Extract typed certificate path slot(s)
-    let certs = extract_cert_paths(trimmed);
+    // 7. Validate extracted typed certificate path slot(s)
     match certs.len() {
         0 => mk_route(
             "clarify",
@@ -308,7 +313,13 @@ fn contains_negation(lower: &str) -> bool {
         "dont ",
         "never ",
         "without running",
+        "without checking",
         "do not run",
+        "did not ask",
+        "didn't ask",
+        "not checking",
+        "avoid ",
+        "no need to",
         "stop ",
         "cancel ",
         "skip ",
@@ -444,12 +455,36 @@ fn is_safe_cert_path(tok: &str) -> bool {
         && !lower.contains("private")
         && tok
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-'))
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-' | b' '))
 }
 
 fn extract_cert_paths(raw: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for tok in raw.split_whitespace() {
+    // First scan quoted segments so paths containing spaces (e.g. "my cert.pem") are preserved.
+    let bytes = raw.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let q = bytes[i];
+        if q == b'"' || q == b'\'' {
+            if let Some(rel) = raw[i + 1..].find(q as char) {
+                let inner = raw[i + 1..i + 1 + rel].trim();
+                if is_safe_cert_path(inner) && !found.iter().any(|x| x == inner) {
+                    found.push(inner.to_string());
+                }
+                i = i + 1 + rel + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    // Then scan unquoted whitespace-separated tokens.
+    let mut unquoted = raw.to_string();
+    for p in &found {
+        unquoted = unquoted
+            .replace(&format!("\"{p}\""), " ")
+            .replace(&format!("'{p}'"), " ");
+    }
+    for tok in unquoted.split_whitespace() {
         let clean = strip_wrapping_quotes(tok);
         if is_safe_cert_path(clean) && !found.iter().any(|x| x == clean) {
             found.push(clean.to_string());
@@ -736,5 +771,24 @@ mod tests {
         assert_eq!(ok.status, "matched");
         assert_eq!(ok.task_id, TASK_CERTIFICATE_EXPIRY);
         assert_eq!(ok.slots.cert_path, "leaf.pem");
+
+        // Regression tests from skeptic audit: ca.pem/chain.pem filenames, broader negations, quoted spaces
+        let ca_file = route_candidate("when does ca.pem expire?");
+        assert_eq!(ca_file.status, "matched");
+        assert_eq!(ca_file.slots.cert_path, "ca.pem");
+
+        let chain_file = route_candidate("when does /etc/ssl/chain.pem expire?");
+        assert_eq!(chain_file.status, "matched");
+        assert_eq!(chain_file.slots.cert_path, "/etc/ssl/chain.pem");
+
+        let spaced = route_candidate("when does \"my server cert.pem\" expire?");
+        assert_eq!(spaced.status, "matched");
+        assert_eq!(spaced.slots.cert_path, "my server cert.pem");
+
+        let neg2 = route_candidate("please avoid checking expiry of leaf.pem");
+        assert_eq!(neg2.status, "clarify");
+
+        let neg3 = route_candidate("I didn't ask to check expiry of leaf.pem");
+        assert_eq!(neg3.status, "clarify");
     }
 }
