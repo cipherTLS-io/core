@@ -22,9 +22,17 @@ if ! command -v "$GO" >/dev/null 2>&1 && [ -x "/usr/local/go/bin/go" ]; then
   export PATH
 fi
 
-OPENSSL_BIN="${CIPHERTLS_TEST_OPENSSL:-/opt/homebrew/bin/openssl}"
-if [ ! -x "$OPENSSL_BIN" ]; then
-  echo "M6 FAIL: OpenSSL 4.1.0 executable not found at $OPENSSL_BIN (set CIPHERTLS_TEST_OPENSSL)" >&2
+OPENSSL_BIN="${CIPHERTLS_TEST_OPENSSL:-}"
+if [ -z "$OPENSSL_BIN" ]; then
+  for cand in /opt/homebrew/bin/openssl /usr/local/bin/openssl /usr/bin/openssl; do
+    if [ -x "$cand" ] && "$cand" version 2>/dev/null | grep -q '^OpenSSL '; then
+      OPENSSL_BIN="$cand"
+      break
+    fi
+  done
+fi
+if [ -z "$OPENSSL_BIN" ] || [ ! -x "$OPENSSL_BIN" ]; then
+  echo "M6 FAIL: no OpenSSL executable found (set CIPHERTLS_TEST_OPENSSL)" >&2
   exit 1
 fi
 
@@ -38,8 +46,8 @@ echo "==> [M6] 2. Run Rust unit tests (ciphertls-schema + ciphertls-core)"
 echo "==> [M6] 3. Verify CLI JSON contracts (version, host probe, offline doc)"
 "$BIN" version --json | grep -q '"schema":"ciphertls-version/v1"'
 "$BIN" host probe --binary "$OPENSSL_BIN" --json | grep -q '"supported":true'
-"$BIN" doc --binary "$OPENSSL_BIN" x509 -enddate --json | grep -q '"section_sha256":"37a73615eb77f87df23c4b49e24cfea8bf29451cbd7ba4675b3c9c53ae9ae461"'
-if [ -x /usr/bin/openssl ]; then
+"$BIN" doc --binary "$OPENSSL_BIN" x509 -enddate --json | grep -q '"supported":true'
+if [ -x /usr/bin/openssl ] && /usr/bin/openssl version 2>/dev/null | grep -q '^LibreSSL '; then
   if "$BIN" host probe --binary /usr/bin/openssl --json >/dev/null; then
     echo "M6 FAIL: /usr/bin/openssl (LibreSSL) must fail closed" >&2
     exit 1

@@ -328,12 +328,23 @@ type CheckExecution struct {
 	Diagnostic string `json:"diagnostic"`
 }
 
-// CheckObservation holds the normalized certificate verification outcome and raw diagnostic.
+// VerifyErrorEntry records a single OpenSSL verify depth/code diagnostic line.
+type VerifyErrorEntry struct {
+	Code          int    `json:"code"`
+	Depth         int    `json:"depth"`
+	Reason        string `json:"reason"`
+	Subject       string `json:"subject"`
+	RawDiagnostic string `json:"raw_diagnostic"`
+}
+
+// CheckObservation holds the normalized certificate verification outcome and all diagnostics.
 type CheckObservation struct {
-	Outcome         string `json:"outcome"`
-	Reason          string `json:"reason"`
-	RawDiagnostic   string `json:"raw_diagnostic"`
-	VerifiedSubject string `json:"verified_subject"`
+	Outcome         string             `json:"outcome"`
+	Reason          string             `json:"reason"`
+	RawDiagnostic   string             `json:"raw_diagnostic"`
+	VerifiedSubject string             `json:"verified_subject"`
+	ErrorDepth      *int               `json:"error_depth"`
+	Errors          []VerifyErrorEntry `json:"errors"`
 }
 
 // CheckAssertion evaluates an observation against an explicit expected outcome/reason.
@@ -348,24 +359,29 @@ type TrustInputs struct {
 	CAFile            string `json:"ca_file"`
 	Untrusted         string `json:"untrusted"`
 	DefaultCADisabled bool   `json:"default_ca_disabled"`
+	Purpose           string `json:"purpose"`
+	X509Strict        bool   `json:"x509_strict"`
 }
 
-// CheckProvenance binds execution context, hashes, and argv without private-key bytes.
+// CheckProvenance binds execution context, verification timestamp, hashes, and argv without key bytes.
 type CheckProvenance struct {
-	RuleID        string            `json:"rule_id"`
-	CheckID       string            `json:"check_id"`
-	ExecutionMode string            `json:"execution_mode"`
-	Impl          string            `json:"implementation"`
-	Version       string            `json:"version"`
-	ReleaseSeries string            `json:"release_series"`
-	BinaryPath    string            `json:"binary_path"`
-	BinarySHA256  string            `json:"binary_sha256"`
-	ImageRef      string            `json:"image_ref"`
-	ImageDigest   string            `json:"image_digest"`
-	Argv          []string          `json:"argv"`
-	InputHashes   map[string]string `json:"input_hashes"`
-	TrustInputs   TrustInputs       `json:"trust_inputs"`
-	EnvOverrides  []string          `json:"env_overrides"`
+	RuleID         string            `json:"rule_id"`
+	CheckID        string            `json:"check_id"`
+	ExecutionMode  string            `json:"execution_mode"`
+	Impl           string            `json:"implementation"`
+	Version        string            `json:"version"`
+	ReleaseSeries  string            `json:"release_series"`
+	SourceMatch    string            `json:"source_match"`
+	VerifiedAtUnix int64             `json:"verified_at_unix"`
+	AttimeExplicit bool              `json:"attime_explicit"`
+	BinaryPath     string            `json:"binary_path"`
+	BinarySHA256   string            `json:"binary_sha256"`
+	ImageRef       string            `json:"image_ref"`
+	ImageDigest    string            `json:"image_digest"`
+	Argv           []string          `json:"argv"`
+	InputHashes    map[string]string `json:"input_hashes"`
+	TrustInputs    TrustInputs       `json:"trust_inputs"`
+	EnvOverrides   []string          `json:"env_overrides"`
 }
 
 // CorpusCitation ties an explanation or check finding to an immutable manual snapshot.
@@ -414,10 +430,14 @@ type ChainCheckRequest struct {
 	LeafPath      string
 	ExpectOutcome string
 	ExpectReason  string
+	AttimeUnix    *int64
+	Purpose       string
+	X509Strict    bool
 	CorpusDir     string
 }
 
-// DecodeCheckResult decodes raw JSON into a CheckResult, rejecting unsupported schemas fail-closed.
+// DecodeCheckResult decodes raw JSON into a CheckResult, rejecting unsupported schemas and
+// enforcing mandatory `spec/check-result-v1.md` execution/observation/assertion invariants fail-closed.
 func DecodeCheckResult(raw []byte) (*CheckResult, error) {
 	if err := ValidateSchema(raw, SchemaCheckResult); err != nil {
 		return nil, err
@@ -425,6 +445,14 @@ func DecodeCheckResult(raw []byte) (*CheckResult, error) {
 	var out CheckResult
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("ciphertls: decode check-result/v1: %w", err)
+	}
+	if out.Execution.Status != "completed" {
+		if out.Observation.Outcome != "unknown" {
+			return nil, fmt.Errorf("ciphertls: check-result/v1 invariant violation: execution=%q requires observation.outcome=\"unknown\", got %q", out.Execution.Status, out.Observation.Outcome)
+		}
+		if out.Assertion.Status != "not_evaluated" {
+			return nil, fmt.Errorf("ciphertls: check-result/v1 invariant violation: execution=%q requires assertion.status=\"not_evaluated\", got %q", out.Execution.Status, out.Assertion.Status)
+		}
 	}
 	return &out, nil
 }

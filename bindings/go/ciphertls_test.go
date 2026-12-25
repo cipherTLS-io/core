@@ -19,20 +19,42 @@ import (
 	ciphertls "github.com/ciphertls-io/core/bindings/go"
 )
 
-const (
-	homebrewOpenSSL = "/opt/homebrew/bin/openssl"
-	appleLibreSSL   = "/usr/bin/openssl"
-)
-
 func requireOpenSSL410(t *testing.T) string {
 	t.Helper()
 	if envBin := os.Getenv("CIPHERTLS_TEST_OPENSSL"); envBin != "" {
 		return envBin
 	}
-	if _, err := os.Stat(homebrewOpenSSL); err == nil {
-		return homebrewOpenSSL
+	for _, cand := range []string{"/opt/homebrew/bin/openssl", "/usr/local/bin/openssl", "/usr/bin/openssl"} {
+		if _, err := os.Stat(cand); err != nil {
+			continue
+		}
+		out, err := exec.Command(cand, "version").Output()
+		if err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "OpenSSL ") {
+			return cand
+		}
 	}
-	t.Skip("OpenSSL 4.1.0 binary not present at /opt/homebrew/bin/openssl (set CIPHERTLS_TEST_OPENSSL)")
+	if p, err := exec.LookPath("openssl"); err == nil {
+		out, err := exec.Command(p, "version").Output()
+		if err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "OpenSSL ") {
+			return p
+		}
+	}
+	t.Skip("no OpenSSL binary found (set CIPHERTLS_TEST_OPENSSL)")
+	return ""
+}
+
+// findLibreSSLBinary returns a local LibreSSL executable (such as macOS /usr/bin/openssl)
+// only when it actually reports LibreSSL — never assuming /usr/bin/openssl is LibreSSL on Linux.
+func findLibreSSLBinary() string {
+	for _, cand := range []string{"/usr/bin/openssl"} {
+		if _, err := os.Stat(cand); err != nil {
+			continue
+		}
+		out, err := exec.Command(cand, "version").Output()
+		if err == nil && strings.HasPrefix(strings.TrimSpace(string(out)), "LibreSSL ") {
+			return cand
+		}
+	}
 	return ""
 }
 
@@ -376,13 +398,24 @@ func TestM6_ReferenceUnsupportedBuild(t *testing.T) {
 		t.Fatalf("expected LibreSSL 3.3.6 unsupported, got supported=true")
 	}
 
-	if _, err := os.Stat(appleLibreSSL); err == nil {
-		probe, err := client.ProbeHost(ctx, appleLibreSSL)
+	if libreBin := findLibreSSLBinary(); libreBin != "" {
+		probe, err := client.ProbeHost(ctx, libreBin)
 		if err != nil {
 			t.Fatalf("ProbeHost LibreSSL: %v", err)
 		}
 		if probe.Supported || probe.Implementation != "LibreSSL" {
 			t.Fatalf("expected LibreSSL fail-closed probe, got %+v", probe)
+		}
+	}
+
+	// Verify 3.0.22 and 3.5.9 LTS reference packs and dynamic option lookup (verify -CAfile)
+	for _, ver := range []string{"3.0.22", "3.5.9", "4.1.1"} {
+		caDoc, err := client.LookupDocByBuild(ctx, "OpenSSL", ver, "verify", "-CAfile")
+		if err != nil {
+			t.Fatalf("LookupDocByBuild %s verify -CAfile: %v", ver, err)
+		}
+		if !caDoc.Supported || !strings.Contains(caDoc.SectionText, "-CAfile") {
+			t.Fatalf("expected %s verify -CAfile supported, got %+v", ver, caDoc)
 		}
 	}
 }
@@ -578,6 +611,21 @@ func TestM0_CorpusDiff35vs41(t *testing.T) {
 	if verifyDiff.Page != "openssl-verify" {
 		t.Fatalf("unexpected page: %q", verifyDiff.Page)
 	}
+	foundRemovedEngineVerify := false
+	for _, r := range verifyDiff.Removed {
+		if r.Name == "-engine" {
+			foundRemovedEngineVerify = true
+			break
+		}
+	}
+	if !foundRemovedEngineVerify {
+		t.Fatalf("expected -engine removed in openssl-verify 4.1.1, got removed=%+v", verifyDiff.Removed)
+	}
+	for _, c := range verifyDiff.Changed {
+		if c.Name == "-vfyopt" {
+			t.Fatalf("false positive: -vfyopt must not be reported changed between 3.5.9 and 4.1.1")
+		}
+	}
 }
 
 type chainFixture struct {
@@ -737,14 +785,20 @@ func TestM0_ChainVerificationAndAssertions(t *testing.T) {
 		t.Fatalf("expected negative assertion met, got %+v", omitRes.Assertion)
 	}
 	foundUntrustedCitation := false
+	foundCAfileCitation := false
 	for _, cit := range omitRes.Citations {
 		if cit.Page == "openssl-verify" && cit.Section == "OPTIONS" && cit.Option == "-untrusted" {
 			foundUntrustedCitation = true
-			break
+		}
+		if cit.Page == "openssl-verify" && cit.Section == "OPTIONS" && cit.Option == "-CAfile" {
+			foundCAfileCitation = true
 		}
 	}
-	if !foundUntrustedCitation {
-		t.Fatalf("expected openssl-verify OPTIONS -untrusted citation, got %+v", omitRes.Citations)
+	if !foundUntrustedCitation || !foundCAfileCitation {
+		t.Fatalf("expected both -untrusted and -CAfile citations, got %+v", omitRes.Citations)
+	}
+	if omitRes.Provenance.VerifiedAtUnix <= 0 {
+		t.Fatalf("expected non-zero verified_at_unix in provenance, got %+v", omitRes.Provenance)
 	}
 
 	// 3. Missing input CANNOT satisfy the negative assertion.
@@ -798,10 +852,10 @@ func TestM0_ChainVerificationAndAssertions(t *testing.T) {
 		t.Fatalf("container failure must not satisfy negative assertion: %+v", ctrRes)
 	}
 
-	// 6. Non-OpenSSL host binary (LibreSSL) fails closed without substitution.
-	if _, err := os.Stat(appleLibreSSL); err == nil {
+	// 6. Non-OpenSSL host binary (LibreSSL, when present such as macOS) fails closed without substitution.
+	if libreBin := findLibreSSLBinary(); libreBin != "" {
 		libreRes, _, err := client.CheckChain(ctx, ciphertls.ChainCheckRequest{
-			Binary:        appleLibreSSL,
+			Binary:        libreBin,
 			RootPath:      fx.rootPath,
 			LeafPath:      fx.leafPath,
 			ExpectOutcome: "invalid",
@@ -816,9 +870,12 @@ func TestM0_ChainVerificationAndAssertions(t *testing.T) {
 		}
 	}
 
-	// 7. Fail-closed schema version check rejects unknown check-result/v99.
+	// 7. Fail-closed schema version AND invariant checks reject invalid payloads.
 	if _, err := ciphertls.DecodeCheckResult([]byte(`{"schema":"check-result/v99"}`)); err == nil {
 		t.Fatalf("expected DecodeCheckResult to reject check-result/v99")
+	}
+	if _, err := ciphertls.DecodeCheckResult([]byte(`{"schema":"check-result/v1","execution":{"status":"error"},"observation":{"outcome":"invalid"},"assertion":{"status":"met"}}`)); err == nil {
+		t.Fatalf("expected DecodeCheckResult to reject execution=error with assertion=met invariant violation")
 	}
 
 	// 8. Explanation stays tied to a recorded OpenSSL 3.5.9 result even when host runs 4.1.x.

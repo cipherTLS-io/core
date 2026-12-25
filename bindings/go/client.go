@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -363,6 +364,15 @@ func (c *Client) CheckChain(ctx context.Context, req ChainCheckRequest) (*CheckR
 	}
 	if req.ExpectReason != "" {
 		args = append(args, "--expect-reason", req.ExpectReason)
+	}
+	if req.AttimeUnix != nil {
+		args = append(args, "--attime", strconv.FormatInt(*req.AttimeUnix, 10))
+	}
+	if req.Purpose != "" {
+		args = append(args, "--purpose", req.Purpose)
+	}
+	if req.X509Strict {
+		args = append(args, "--x509-strict")
 	}
 	if req.CorpusDir != "" {
 		args = append(args, "--corpus", req.CorpusDir)

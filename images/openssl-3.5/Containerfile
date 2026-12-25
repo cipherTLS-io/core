@@ -1,8 +1,12 @@
 # syntax=docker/dockerfile:1
 # Pinned unmodified OpenSSL 3.5.9 release image (M0.1).
 # Commit verified against corpus/3.5/SOURCE before compiling.
+# For reproducible builds, pass --build-arg BASE_IMAGE=debian:bookworm-slim@sha256:<digest>.
 
-FROM debian:bookworm-slim AS builder
+ARG BASE_IMAGE=debian:bookworm-slim
+FROM ${BASE_IMAGE} AS builder
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG OPENSSL_TAG=openssl-3.5.9
 ARG OPENSSL_COMMIT=45e844fa2a14ec92d146bd8f5778ac130b6625fb
@@ -19,22 +23,28 @@ RUN git clone --depth 1 --branch "${OPENSSL_TAG}" https://github.com/openssl/ope
     && cd openssl \
     && ACTUAL="$(git rev-parse HEAD)" \
     && test "${ACTUAL}" = "${OPENSSL_COMMIT}" \
-    && ./Configure --prefix=/opt/openssl --openssldir=/opt/openssl/ssl no-tests \
+    && ./Configure --prefix=/opt/openssl --openssldir=/opt/openssl/ssl --libdir=lib \
+         -Wl,-rpath,/opt/openssl/lib no-tests \
     && make -j"$(nproc)" \
-    && make install_sw
+    && make install_sw install_ssldirs \
+    && rm -rf /opt/openssl/include /opt/openssl/lib/*.a /opt/openssl/lib/pkgconfig
 
-FROM debian:bookworm-slim AS runtime
+FROM ${BASE_IMAGE} AS runtime
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 RUN groupadd -g 10001 ciphertls \
-    && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin ciphertls
+    && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin ciphertls \
+    && mkdir -p /work \
+    && chown 10001:10001 /work
 
 COPY --from=builder /opt/openssl /opt/openssl
 
 ENV PATH="/opt/openssl/bin:/usr/bin:/bin"
-ENV LD_LIBRARY_PATH="/opt/openssl/lib64:/opt/openssl/lib"
-
-RUN /opt/openssl/bin/openssl version -a | grep -F "OpenSSL 3.5.9"
 
 USER 10001:10001
 WORKDIR /work
+
+RUN /opt/openssl/bin/openssl version -a | grep -F "OpenSSL 3.5.9"
+
 ENTRYPOINT ["/opt/openssl/bin/openssl"]
